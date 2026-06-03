@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>demo.example</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Georgia, 'Times New Roman', serif;
+      color: #1a1a1a;
+      background: #fff;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }
+
+    header {
+      border-bottom: 2px solid #e0e0e0;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+
+    header h1 {
+      font-size: 28px;
+      font-weight: 700;
+      color: #111;
+    }
+
+    header nav {
+      margin-top: 8px;
+      display: flex;
+      gap: 20px;
+    }
+
+    header nav a {
+      color: #2563eb;
+      text-decoration: none;
+      font-family: -apple-system, sans-serif;
+      font-size: 14px;
+    }
+
+    header nav a:hover {
+      text-decoration: underline;
+    }
+
+    main h2 {
+      font-size: 20px;
+      color: #333;
+      margin-bottom: 12px;
+    }
+
+    main p {
+      font-size: 15px;
+      color: #444;
+      margin-bottom: 12px;
+    }
+
+    .hero {
+      width: 100%;
+      height: 160px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 24px;
+      font-weight: 700;
+      margin: 20px 0;
+    }
+
+    .card {
+      background: #f8f9fa;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 20px;
+      margin: 20px 0;
+    }
+
+    .card h3 {
+      font-size: 16px;
+      color: #333;
+      margin-bottom: 8px;
+      font-family: -apple-system, sans-serif;
+    }
+
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid #e0e0e0;
+      font-size: 13px;
+      color: #999;
+      font-family: -apple-system, sans-serif;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <header>
+      <h1>Welcome to demo.example</h1>
+      <nav>
+        <a href="#">Home</a><a href="#">About</a><a href="#">Contact</a><a href="#">Blog</a>
+      </nav>
+    </header>
+    <main>
+      <h2>Hello, World!</h2>
+      <p>此页面通过 Chromium 浏览器引擎的 <strong>118+ 个步骤</strong>完成加载和渲染。从地址栏输入 URL 开始，经历了 DNS 解析、TCP/TLS 握手、HTTP 请求、HTML 解析、CSS 样式计算、布局、绘制、光栅化、GPU 合成，最终呈现在你的屏幕上。</p>
+      <div class="hero">&#x1f680; Chromium Rendering Pipeline</div>
+      <div class="card">
+        <h3>你知道吗？</h3>
+        <p>Chromium 的渲染引擎 Blink 每秒可以处理数百万个 DOM 节点，V8 JavaScript 引擎在 Ignition 解释器和 TurboFan 优化编译器的配合下，让现代 Web 应用达到接近原生的性能。</p>
+      </div>
+      <p>整个过程在真实浏览器中通常仅需 <strong>几百毫秒到几秒</strong>，但本演示将其放慢，让你能清晰观察每一个步骤的细节。</p>
+      <div class="card" id="openLinkCard" style="display:none">
+        <h3>页面已就绪</h3>
+        <p id="openLinkUrl" style="word-break:break-all;font-size:13px;color:#666"></p>
+        <a id="openLinkBtn" href="#" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:8px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-family:-apple-system,sans-serif;font-size:14px">在新标签页中打开</a>
+      </div>
+    </main>
+    <footer>&copy; 2026 demo.example &mdash; Powered by Chromium</footer>
+  </div>
+  <script>
+    window.addEventListener('message', function(e) {
+      if (e.data && e.data.type === 'navigate') {
+        var card = document.getElementById('openLinkCard');
+        var link = document.getElementById('openLinkBtn');
+        var urlEl = document.getElementById('openLinkUrl');
+        card.style.display = 'block';
+        link.href = e.data.url;
+        urlEl.textContent = e.data.url;
+      }
+    });
+  </script>
+</body>
+
+</html>

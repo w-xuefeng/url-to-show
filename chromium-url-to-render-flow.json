@@ -1,0 +1,2631 @@
+[
+  {
+    "id": "S001",
+    "action": "用户在地址栏输入 URL 并按下 Enter",
+    "actionDescription": "浏览器 UI 线程接收键盘事件，把 Omnibox 当前文本提交为一次可能的导航；CPU 处理中断、事件分发和文本状态读取。",
+    "actionType": "browser-ui",
+    "device": [
+      "键盘",
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Browser Process",
+      "Omnibox/UI 线程"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S002",
+    "chromiumCode": null
+  },
+  {
+    "id": "S002",
+    "action": "区分搜索词和 URL",
+    "actionDescription": "Omnibox 根据输入内容、默认搜索引擎、历史建议和 URL 语法判断这是搜索查询还是直接导航；若缺少 scheme，后续会补全或尝试 HTTPS。",
+    "actionType": "browser-ui",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Omnibox",
+      "Profile 配置"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S003",
+    "chromiumCode": null
+  },
+  {
+    "id": "S003",
+    "action": "规范化输入文本",
+    "actionDescription": "去除首尾空白、处理 Unicode/IDNA 域名、转义非法字符，并形成候选 URL 字符串。",
+    "actionType": "browser-url",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium URL 库"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S004",
+    "chromiumCode": "[gurl.cc](https://github.com/chromium/chromium/blob/main/url/gurl.cc#L49)"
+  },
+  {
+    "id": "S004",
+    "action": "GURL 解析与 canonicalization",
+    "actionDescription": "Chromium 使用 GURL/url canonicalizer 解析 scheme、host、port、path、query、fragment，得到后续网络栈可消费的标准 URL。",
+    "actionType": "browser-url",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium URL 库"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S005",
+    "chromiumCode": "[gurl.cc](https://github.com/chromium/chromium/blob/main/url/gurl.cc#L74)"
+  },
+  {
+    "id": "S005",
+    "action": "补全 scheme 和端口",
+    "actionDescription": "若用户只输入 example.com，浏览器通常会先按策略补全 https://example.com；默认端口 HTTPS 为 443，HTTP 为 80。",
+    "actionType": "browser-url",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Navigation",
+      "HSTS/HTTPS-First 配置"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S006",
+    "chromiumCode": "[gurl.cc](https://github.com/chromium/chromium/blob/main/url/gurl.cc#L352)"
+  },
+  {
+    "id": "S006",
+    "action": "判断是否是同文档导航",
+    "actionDescription": "如果只是 hash 变化或 History API 引起的 same-document navigation，可不重新走完整网络加载；普通跨文档导航继续。",
+    "actionType": "browser-navigation",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Browser Process",
+      "Renderer Process"
+    ],
+    "positiveNext": "S129",
+    "negativeNext": "S007",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S007",
+    "action": "创建浏览器发起的 NavigationRequest",
+    "actionDescription": "Browser Process 为本次跨文档导航创建 NavigationRequest，记录目标 URL、frame、referrer、initiator、策略容器等状态。",
+    "actionType": "browser-navigation",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Browser Process"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S008",
+    "chromiumCode": "[navigation_request.cc](https://github.com/chromium/chromium/blob/main/content/browser/renderer_host/navigation_request.cc#L1260)"
+  },
+  {
+    "id": "S008",
+    "action": "选择或创建目标 Renderer Process",
+    "actionDescription": "Site Isolation 根据站点实例、COOP/COEP、跨源隔离、扩展/WebUI 等策略选择现有 Renderer 或创建新的 Renderer Process。",
+    "actionType": "browser-process",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Browser Process",
+      "Renderer Process",
+      "OS 进程管理"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S009",
+    "chromiumCode": null
+  },
+  {
+    "id": "S009",
+    "action": "检查 Back/Forward Cache",
+    "actionDescription": "如果是历史前进/后退且页面仍在 BFCache 中，浏览器可以直接恢复冻结的页面状态，跳过大部分网络和解析流程。",
+    "actionType": "browser-cache",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Browser Process",
+      "BFCache"
+    ],
+    "positiveNext": "S128",
+    "negativeNext": "S010",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S010",
+    "action": "应用导航节流器与安全策略",
+    "actionDescription": "NavigationThrottle、权限策略、企业策略、安全浏览、混合内容策略等可取消、重定向或延迟导航。",
+    "actionType": "browser-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Browser Process",
+      "Safe Browsing",
+      "Policy Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S011",
+    "chromiumCode": "[navigation_request.cc](https://github.com/chromium/chromium/blob/main/content/browser/renderer_host/navigation_request.cc#L8847)"
+  },
+  {
+    "id": "S011",
+    "action": "检查 CSP upgrade-insecure-requests / HSTS",
+    "actionDescription": "若目标或历史策略要求 HTTPS，HTTP URL 会升级为 HTTPS；HSTS 也会阻止降级到明文 HTTP。",
+    "actionType": "security-network",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Network Service",
+      "TransportSecurityState"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S012",
+    "chromiumCode": null
+  },
+  {
+    "id": "S012",
+    "action": "创建 Network Service URLLoader",
+    "actionDescription": "Browser Process 通过 Mojo 请求 Network Service 创建 URLLoader，后续网络请求在 Network Process 中执行。",
+    "actionType": "browser-network-ipc",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Browser Process",
+      "Network Service",
+      "Mojo IPC"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S013",
+    "chromiumCode": "[url_loader.cc](https://github.com/chromium/chromium/blob/main/services/network/url_loader.cc#L322)"
+  },
+  {
+    "id": "S013",
+    "action": "设置请求参数",
+    "actionDescription": "构造 ResourceRequest：method、priority、mode、credentials、referrer policy、destination、site-for-cookies、headers、trusted params 等。",
+    "actionType": "browser-network",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Network Service",
+      "URLLoader"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S014",
+    "chromiumCode": "[url_loader.cc](https://github.com/chromium/chromium/blob/main/services/network/url_loader.cc#L753)"
+  },
+  {
+    "id": "S014",
+    "action": "写入默认和上下文请求头",
+    "actionDescription": "生成 Host、Accept、Accept-Language、User-Agent、Sec-Fetch-*、Upgrade-Insecure-Requests、Accept-Encoding 等请求头。",
+    "actionType": "network-application",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium net/http"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S015",
+    "chromiumCode": "[http_request_headers.cc](https://github.com/chromium/chromium/blob/main/net/http/http_request_headers.cc#L108)"
+  },
+  {
+    "id": "S015",
+    "action": "判断是否受 Service Worker 控制",
+    "actionDescription": "如果当前 scope 有已激活 Service Worker，主资源请求会先交给 Service Worker 的 fetch 事件处理。",
+    "actionType": "frontend-browser",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Service Worker",
+      "Browser Process"
+    ],
+    "positiveNext": "S016",
+    "negativeNext": "S018",
+    "next": null,
+    "chromiumCode": "[service_worker_main_resource_loader.cc](https://github.com/chromium/chromium/blob/main/content/browser/service_worker/service_worker_main_resource_loader.cc#L220)"
+  },
+  {
+    "id": "S016",
+    "action": "派发 Service Worker fetch 事件",
+    "actionDescription": "Service Worker 线程执行 fetch handler，可返回缓存、合成 Response、重定向，或者调用 fetch() 继续走网络。",
+    "actionType": "frontend-browser",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Service Worker",
+      "Renderer/Worker Thread"
+    ],
+    "positiveNext": "S085",
+    "negativeNext": "S017",
+    "next": null,
+    "chromiumCode": "[service_worker_main_resource_loader.cc](https://github.com/chromium/chromium/blob/main/content/browser/service_worker/service_worker_main_resource_loader.cc#L744)"
+  },
+  {
+    "id": "S017",
+    "action": "Service Worker fallback 到网络",
+    "actionDescription": "fetch handler 未拦截、调用网络 fetch，或 Service Worker 不可用时，主资源请求回到 Network Service。",
+    "actionType": "frontend-browser",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Service Worker",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S018",
+    "chromiumCode": "[service_worker_main_resource_loader.cc](https://github.com/chromium/chromium/blob/main/content/browser/service_worker/service_worker_main_resource_loader.cc#L1035)"
+  },
+  {
+    "id": "S018",
+    "action": "检查内存/HTTP 缓存新鲜度",
+    "actionDescription": "HTTP cache transaction 查询内存索引和磁盘缓存元数据；若 fresh 且满足 Vary、Cache-Control、credentials 等约束，可直接返回。",
+    "actionType": "network-cache",
+    "device": [
+      "CPU",
+      "内存",
+      "SSD/NVMe"
+    ],
+    "software": [
+      "Chromium HTTP Cache"
+    ],
+    "positiveNext": "S085",
+    "negativeNext": "S019",
+    "next": null,
+    "chromiumCode": "[http_cache_transaction.cc](https://github.com/chromium/chromium/blob/main/net/http/http_cache_transaction.cc#L192)"
+  },
+  {
+    "id": "S019",
+    "action": "打开磁盘缓存条目",
+    "actionDescription": "若内存索引未命中或需要读取实体，Network Service 打开 disk_cache entry，读取响应头和缓存对象。",
+    "actionType": "network-cache",
+    "device": [
+      "CPU",
+      "SSD/NVMe",
+      "内存"
+    ],
+    "software": [
+      "Chromium disk_cache"
+    ],
+    "positiveNext": "S085",
+    "negativeNext": "S020",
+    "next": null,
+    "chromiumCode": "[http_cache.cc](https://github.com/chromium/chromium/blob/main/net/http/http_cache.cc#L1207)"
+  },
+  {
+    "id": "S020",
+    "action": "准备缓存再验证请求",
+    "actionDescription": "若缓存过期但有 ETag 或 Last-Modified，构造 If-None-Match / If-Modified-Since，准备向服务器 revalidate。",
+    "actionType": "network-cache",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium HTTP Cache"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S021",
+    "chromiumCode": "[http_cache_transaction.cc](https://github.com/chromium/chromium/blob/main/net/http/http_cache_transaction.cc#L3114)"
+  },
+  {
+    "id": "S021",
+    "action": "检查可复用连接/Socket Pool",
+    "actionDescription": "若已有同 origin、同 NetworkIsolationKey、同代理、同证书约束的连接，可复用并跳过 DNS/TCP/TLS；复用后根据已协商协议选择发送方式。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Socket Pool",
+      "Network Service"
+    ],
+    "positiveNext": "S143",
+    "negativeNext": "S022",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S022",
+    "action": "解析代理/PAC/企业策略",
+    "actionDescription": "Network Service 判断是否使用直连、HTTP 代理、SOCKS 代理或 PAC 脚本；代理本身也可能需要 DNS。",
+    "actionType": "network-policy",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Proxy Service",
+      "PAC Resolver",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S023",
+    "chromiumCode": null
+  },
+  {
+    "id": "S023",
+    "action": "计算 Network Isolation Key",
+    "actionDescription": "把 top-frame site、frame site、匿名/普通上下文等纳入缓存和连接隔离，防止跨站侧信道复用。",
+    "actionType": "browser-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Network Service",
+      "Storage Partition"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S024",
+    "chromiumCode": null
+  },
+  {
+    "id": "S024",
+    "action": "查询 Chromium HostCache",
+    "actionDescription": "先查 Chromium 自己的 HostCache，匹配 hostname、address family、source、secure DNS policy、NetworkAnonymizationKey 等。",
+    "actionType": "network-dns",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium HostCache"
+    ],
+    "positiveNext": "S039",
+    "negativeNext": "S025",
+    "next": null,
+    "chromiumCode": "[host_cache.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_cache.cc#L740)"
+  },
+  {
+    "id": "S025",
+    "action": "创建 HostResolver 请求",
+    "actionDescription": "HostResolverManager 创建解析请求，决定是否允许缓存、是否请求 A/AAAA/HTTPS 记录、是否使用 Secure DNS。",
+    "actionType": "network-dns",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium HostResolverManager"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S026",
+    "chromiumCode": "[host_resolver_manager.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_manager.cc#L533)"
+  },
+  {
+    "id": "S026",
+    "action": "处理 localhost / IP literal",
+    "actionDescription": "如果 host 是 localhost、回环名、IPv4/IPv6 字面量或特殊本地域名，可直接生成地址结果，不进入公共 DNS。",
+    "actionType": "network-dns",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium HostResolverManager"
+    ],
+    "positiveNext": "S037",
+    "negativeNext": "S027",
+    "next": null,
+    "chromiumCode": "[host_resolver_manager.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_manager.cc#L333)"
+  },
+  {
+    "id": "S027",
+    "action": "判断 Secure DNS / DoH 策略",
+    "actionDescription": "根据用户设置、企业策略、系统 DNS 配置和降级状态决定是否使用 DNS over HTTPS。",
+    "actionType": "network-dns-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium DnsClient",
+      "Secure DNS 配置"
+    ],
+    "positiveNext": "S028",
+    "negativeNext": "S030",
+    "next": null,
+    "chromiumCode": "[host_resolver_manager.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_manager.cc#L578)"
+  },
+  {
+    "id": "S028",
+    "action": "执行 DoH 查询",
+    "actionDescription": "浏览器向 DoH resolver 发送 HTTPS DNS 查询，请求 A、AAAA、HTTPS/SVCB 等记录；DoH 自身也依赖已知 bootstrap 地址或系统解析。",
+    "actionType": "network-dns-security",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Chromium DnsClient",
+      "DoH Resolver"
+    ],
+    "positiveNext": "S037",
+    "negativeNext": "S029",
+    "next": null,
+    "chromiumCode": "[host_resolver_manager.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_manager.cc#L487)"
+  },
+  {
+    "id": "S029",
+    "action": "DoH 失败降级判定",
+    "actionDescription": "DoH 超时、SERVFAIL、证书错误或策略允许降级时，浏览器改用系统 resolver；严格 DoH 模式可能直接失败。",
+    "actionType": "network-dns-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium DnsClient",
+      "HostResolverManager"
+    ],
+    "positiveNext": "S031",
+    "negativeNext": "S130",
+    "next": null,
+    "chromiumCode": "[host_resolver_manager.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_manager.cc#L1415)"
+  },
+  {
+    "id": "S030",
+    "action": "查询系统 DNS/hosts 入口",
+    "actionDescription": "系统 resolver 通常按 OS 配置查询 hosts 文件、本机 DNS cache、mDNS、搜索域和上游 resolver；Chromium 通过系统解析任务进入。",
+    "actionType": "network-dns-os",
+    "device": [
+      "CPU",
+      "内存",
+      "SSD/NVMe"
+    ],
+    "software": [
+      "HostResolverSystemTask",
+      "操作系统 resolver"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S031",
+    "chromiumCode": "[host_resolver_system_task.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_system_task.cc#L326)"
+  },
+  {
+    "id": "S031",
+    "action": "读取本地 hosts 文件",
+    "actionDescription": "OS resolver 检查 /etc/hosts 或 Windows hosts，将域名直接映射到 IP；命中时不会向外部 DNS 服务器发送查询。",
+    "actionType": "network-dns-os",
+    "device": [
+      "CPU",
+      "SSD/NVMe",
+      "内存"
+    ],
+    "software": [
+      "操作系统 resolver",
+      "hosts 文件"
+    ],
+    "positiveNext": "S037",
+    "negativeNext": "S032",
+    "next": null,
+    "chromiumCode": "[host_resolver_system_task.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_system_task.cc#L549)"
+  },
+  {
+    "id": "S032",
+    "action": "查询 OS DNS 缓存",
+    "actionDescription": "操作系统或本地 DNS 缓存服务检查 TTL 未过期的解析结果；命中后返回给 Chromium。",
+    "actionType": "network-dns-os",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "操作系统 DNS cache",
+      "mDNSResponder/systemd-resolved/Dnscache"
+    ],
+    "positiveNext": "S037",
+    "negativeNext": "S033",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S033",
+    "action": "向递归 DNS 服务器发起查询",
+    "actionDescription": "本机把 UDP/53、TCP/53 或加密 DNS 请求发给配置的递归 resolver；网卡发送以太网/Wi-Fi 帧。",
+    "actionType": "network-dns",
+    "device": [
+      "CPU",
+      "网卡",
+      "路由器",
+      "交换机",
+      "双绞线/光纤/Wi-Fi"
+    ],
+    "software": [
+      "操作系统网络栈",
+      "递归 DNS Resolver"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S034",
+    "chromiumCode": "[host_resolver_system_task.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_system_task.cc#L393)"
+  },
+  {
+    "id": "S034",
+    "action": "递归 resolver 查缓存",
+    "actionDescription": "运营商/公共递归 resolver 先查自身缓存；若已有未过期的 A/AAAA/CNAME/HTTPS 记录，直接返回。",
+    "actionType": "network-dns",
+    "device": [
+      "DNS 服务器 CPU",
+      "内存"
+    ],
+    "software": [
+      "递归 DNS Resolver"
+    ],
+    "positiveNext": "S037",
+    "negativeNext": "S035",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S035",
+    "action": "递归查询根 DNS",
+    "actionDescription": "递归 resolver 向根服务器询问顶级域名服务器位置；根服务器返回 .com/.cn 等 TLD NS 和 glue 记录。",
+    "actionType": "network-dns",
+    "device": [
+      "DNS 根服务器",
+      "路由器",
+      "光纤"
+    ],
+    "software": [
+      "递归 DNS Resolver",
+      "Root DNS"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S036",
+    "chromiumCode": null
+  },
+  {
+    "id": "S036",
+    "action": "查询 TLD 与权威 DNS",
+    "actionDescription": "递归 resolver 查询 TLD NS，再查询域名权威 DNS，获得 A/AAAA、CNAME、HTTPS/SVCB、TTL、DNSSEC 相关记录。",
+    "actionType": "network-dns",
+    "device": [
+      "TLD DNS",
+      "权威 DNS",
+      "路由器",
+      "光纤"
+    ],
+    "software": [
+      "递归 DNS Resolver",
+      "Authoritative DNS"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S037",
+    "chromiumCode": null
+  },
+  {
+    "id": "S037",
+    "action": "处理 CNAME/CDN 调度结果",
+    "actionDescription": "权威 DNS 可能返回 CNAME 到 CDN 域名，CDN DNS 根据 EDNS Client Subnet、地理位置、负载、健康状态选择边缘 IP。",
+    "actionType": "network-cdn-dns",
+    "device": [
+      "CDN DNS",
+      "DNS 服务器 CPU",
+      "路由器"
+    ],
+    "software": [
+      "Authoritative DNS",
+      "CDN 调度系统"
+    ],
+    "positiveNext": "S038",
+    "negativeNext": "S039",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S038",
+    "action": "缓存 DNS 结果与 TTL",
+    "actionDescription": "Chromium/OS/递归 resolver 分别按 TTL、负缓存 TTL 和隔离键缓存结果；HostCache 写入成功后供后续连接复用。",
+    "actionType": "network-dns-cache",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium HostCache",
+      "OS DNS cache",
+      "递归 DNS cache"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S039",
+    "chromiumCode": "[host_cache.cc](https://github.com/chromium/chromium/blob/main/net/dns/host_cache.cc#L851)"
+  },
+  {
+    "id": "S039",
+    "action": "地址排序与 Happy Eyeballs",
+    "actionDescription": "浏览器根据 IPv6/IPv4、历史 RTT、地址可达性和 RFC 8305 Happy Eyeballs 选择先尝试的 IP，并可能并行备选连接。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Network Service",
+      "操作系统网络栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S040",
+    "chromiumCode": null
+  },
+  {
+    "id": "S040",
+    "action": "路由表与下一跳选择",
+    "actionDescription": "OS 查询路由表，确定源地址、出口网卡、默认网关、MTU、是否走 VPN/代理/TUN/TAP。",
+    "actionType": "network-os",
+    "device": [
+      "CPU",
+      "网卡",
+      "路由器"
+    ],
+    "software": [
+      "操作系统 IP 栈",
+      "VPN 客户端"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S041",
+    "chromiumCode": null
+  },
+  {
+    "id": "S041",
+    "action": "判断是否可用 HTTP/3/QUIC",
+    "actionDescription": "若 DNS HTTPS/SVCB、Alt-Svc、历史信息或配置表明服务端支持 h3，浏览器优先尝试 QUIC；否则走 TCP。",
+    "actionType": "network-protocol",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium QUIC",
+      "Network Service"
+    ],
+    "positiveNext": "S042",
+    "negativeNext": "S049",
+    "next": null,
+    "chromiumCode": "[quic_session_pool.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_session_pool.cc#L860)"
+  },
+  {
+    "id": "S042",
+    "action": "检查 QUIC 是否被标记不可用",
+    "actionDescription": "如果当前网络 UDP 被封锁、历史 QUIC broken、策略禁用或代理不支持，回退到 TCP/TLS。",
+    "actionType": "network-protocol",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium QUIC",
+      "Network Service"
+    ],
+    "positiveNext": "S049",
+    "negativeNext": "S043",
+    "next": null,
+    "chromiumCode": "[quic_session_pool.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_session_pool.cc#L2286)"
+  },
+  {
+    "id": "S043",
+    "action": "创建 UDP socket",
+    "actionDescription": "HTTP/3 使用 UDP 承载 QUIC；OS 分配本地端口，准备向目标 IP:443 发送 QUIC Initial 包。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "网卡"
+    ],
+    "software": [
+      "Chromium QUIC",
+      "操作系统 UDP 栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S044",
+    "chromiumCode": "[quic_session_pool.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_session_pool.cc#L1164)"
+  },
+  {
+    "id": "S044",
+    "action": "封装 QUIC Initial 包",
+    "actionDescription": "QUIC Initial 包内含 TLS 1.3 ClientHello、QUIC 版本、连接 ID、加密初始密钥和传输参数。",
+    "actionType": "network-protocol-security",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Chromium QUIC",
+      "BoringSSL"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S045",
+    "chromiumCode": "[quic_session_pool.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_session_pool.cc#L1302)"
+  },
+  {
+    "id": "S045",
+    "action": "UDP/IP/链路层发送 QUIC",
+    "actionDescription": "OS 加 UDP 头、IP 头，网卡加二层帧并通过 Wi-Fi/以太网发出；中间路由器按 IP 转发。",
+    "actionType": "network-layering",
+    "device": [
+      "CPU",
+      "网卡",
+      "交换机",
+      "路由器",
+      "双绞线/光纤/Wi-Fi"
+    ],
+    "software": [
+      "操作系统网络栈",
+      "网卡驱动"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S046",
+    "chromiumCode": null
+  },
+  {
+    "id": "S046",
+    "action": "QUIC 握手与拥塞控制初始化",
+    "actionDescription": "服务端返回 Initial/Handshake 包，双方完成 TLS 1.3 握手并建立 QUIC 加密级别、流量控制和拥塞控制初始状态。",
+    "actionType": "network-protocol-security",
+    "device": [
+      "CPU",
+      "网卡",
+      "CDN 边缘服务器"
+    ],
+    "software": [
+      "Chromium QUIC",
+      "BoringSSL",
+      "服务器 QUIC 栈"
+    ],
+    "positiveNext": "S047",
+    "negativeNext": "S048",
+    "next": null,
+    "chromiumCode": "[quic_session_pool.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_session_pool.cc#L1981)"
+  },
+  {
+    "id": "S047",
+    "action": "确认 QUIC 会话可用",
+    "actionDescription": "Chromium 激活 QUIC session，记录连接迁移、RTT、丢包、拥塞窗口、连接 ID 等状态。",
+    "actionType": "network-protocol",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium QUIC Session Pool"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S075",
+    "chromiumCode": "[quic_session_pool.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_session_pool.cc#L2196)"
+  },
+  {
+    "id": "S048",
+    "action": "QUIC 失败回退 TCP",
+    "actionDescription": "如果 UDP 超时、版本协商失败、握手失败或路径不可达，浏览器标记 QUIC broken 并进入 TCP/TLS 路径。",
+    "actionType": "network-protocol",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium QUIC",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S049",
+    "chromiumCode": "[quic_session_pool.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_session_pool.cc#L1813)"
+  },
+  {
+    "id": "S049",
+    "action": "检查 TCP Socket Pool 复用",
+    "actionDescription": "HTTP/1.1 keep-alive 或 HTTP/2 已有连接可直接复用；否则新建 TCP socket。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Socket Pool"
+    ],
+    "positiveNext": "S143",
+    "negativeNext": "S050",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S050",
+    "action": "创建 TCP socket",
+    "actionDescription": "Chromium 通过 OS socket API 创建 TCP 连接对象，设置超时、优先级、TCP Fast Open/NoDelay 等可能的 socket 选项。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium TCPClientSocket",
+      "操作系统 TCP 栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S051",
+    "chromiumCode": "[tcp_client_socket.cc](https://github.com/chromium/chromium/blob/main/net/socket/tcp_client_socket.cc#L126)"
+  },
+  {
+    "id": "S051",
+    "action": "ARP/NDP 查询下一跳 MAC",
+    "actionDescription": "若本地 ARP/NDP 缓存没有网关或同网段目标 MAC，主机发送 ARP request 或 IPv6 Neighbor Solicitation。",
+    "actionType": "network-link",
+    "device": [
+      "CPU",
+      "网卡",
+      "交换机",
+      "路由器",
+      "双绞线/Wi-Fi"
+    ],
+    "software": [
+      "操作系统网络栈",
+      "网卡驱动"
+    ],
+    "positiveNext": "S053",
+    "negativeNext": "S052",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S052",
+    "action": "接收 ARP/NDP 响应并更新缓存",
+    "actionDescription": "网关或目标主机回复 MAC 地址，OS 更新邻居表，后续 IP 包可封装成二层帧。",
+    "actionType": "network-link",
+    "device": [
+      "CPU",
+      "网卡",
+      "路由器",
+      "交换机"
+    ],
+    "software": [
+      "操作系统网络栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S053",
+    "chromiumCode": null
+  },
+  {
+    "id": "S053",
+    "action": "发送 TCP SYN",
+    "actionDescription": "TCP 三次握手第一步：客户端发送 SYN，携带初始序列号、MSS、窗口扩大、SACK、时间戳等选项。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "网卡",
+      "路由器",
+      "交换机",
+      "双绞线/光纤"
+    ],
+    "software": [
+      "操作系统 TCP 栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S054",
+    "chromiumCode": "[tcp_client_socket.cc](https://github.com/chromium/chromium/blob/main/net/socket/tcp_client_socket.cc#L321)"
+  },
+  {
+    "id": "S054",
+    "action": "封装五层/四层协议数据",
+    "actionDescription": "应用层意图被传输层 TCP 包装，再加网络层 IP 头、数据链路层以太网/Wi-Fi 帧头尾，物理层编码成电/光/无线信号。",
+    "actionType": "network-layering",
+    "device": [
+      "CPU",
+      "网卡",
+      "双绞线/光纤/Wi-Fi"
+    ],
+    "software": [
+      "操作系统网络栈",
+      "网卡驱动"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S055",
+    "chromiumCode": null
+  },
+  {
+    "id": "S055",
+    "action": "网卡 DMA 与校验和卸载",
+    "actionDescription": "CPU 把发送描述符写入 DMA ring，网卡从内存读取数据，可能完成 TSO、checksum offload、分片等硬件加速。",
+    "actionType": "hardware-network",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "网卡驱动",
+      "操作系统内核"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S056",
+    "chromiumCode": null
+  },
+  {
+    "id": "S056",
+    "action": "二层交换机转发帧",
+    "actionDescription": "交换机按目标 MAC 和 VLAN 表转发以太网帧；若未知单播可能泛洪，Wi-Fi AP 则进行无线链路调度。",
+    "actionType": "network-link",
+    "device": [
+      "交换机",
+      "Wi-Fi AP",
+      "双绞线/Wi-Fi"
+    ],
+    "software": [
+      "交换机固件"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S057",
+    "chromiumCode": null
+  },
+  {
+    "id": "S057",
+    "action": "家庭/企业路由器 NAT",
+    "actionDescription": "私网源 IP/端口被 NAT 转换为公网 IP/端口，路由器维护连接跟踪表；防火墙规则可能允许或阻断。",
+    "actionType": "network-ip",
+    "device": [
+      "路由器",
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "路由器固件",
+      "NAT/防火墙"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S058",
+    "chromiumCode": null
+  },
+  {
+    "id": "S058",
+    "action": "ISP 与骨干网路由",
+    "actionDescription": "路由器按最长前缀匹配转发 IP 包；跨自治系统时依赖 BGP 策略、路径属性、Peering/Transit 关系。",
+    "actionType": "network-routing",
+    "device": [
+      "ISP 路由器",
+      "骨干路由器",
+      "光纤"
+    ],
+    "software": [
+      "路由器控制平面",
+      "BGP"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S059",
+    "chromiumCode": null
+  },
+  {
+    "id": "S059",
+    "action": "CDN Anycast/边缘路由",
+    "actionDescription": "若目标 IP 是 CDN Anycast，BGP 会把流量引到拓扑上较近或策略最优的边缘节点。",
+    "actionType": "network-cdn",
+    "device": [
+      "CDN 边缘路由器",
+      "光纤"
+    ],
+    "software": [
+      "CDN 网络",
+      "BGP"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S060",
+    "chromiumCode": null
+  },
+  {
+    "id": "S060",
+    "action": "服务端收到 SYN 并返回 SYN-ACK",
+    "actionDescription": "服务器内核创建半连接状态，返回 SYN-ACK，包含服务端初始序列号与 TCP 选项。",
+    "actionType": "network-transport",
+    "device": [
+      "CDN/服务器 CPU",
+      "网卡",
+      "路由器"
+    ],
+    "software": [
+      "服务器操作系统 TCP 栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S061",
+    "chromiumCode": null
+  },
+  {
+    "id": "S061",
+    "action": "客户端收到 SYN-ACK",
+    "actionDescription": "网卡接收帧并 DMA 到内存，OS 校验 IP/TCP 头、查 socket、更新 TCP 状态，唤醒等待连接完成的任务。",
+    "actionType": "hardware-network",
+    "device": [
+      "网卡",
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "操作系统 TCP 栈",
+      "网卡驱动"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S062",
+    "chromiumCode": "[tcp_client_socket.cc](https://github.com/chromium/chromium/blob/main/net/socket/tcp_client_socket.cc#L510)"
+  },
+  {
+    "id": "S062",
+    "action": "客户端发送 ACK 完成三次握手",
+    "actionDescription": "客户端发送 ACK，TCP 进入 ESTABLISHED；双方确定初始窗口、MSS、SACK、时间戳能力。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "网卡",
+      "路由器"
+    ],
+    "software": [
+      "操作系统 TCP 栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S063",
+    "chromiumCode": null
+  },
+  {
+    "id": "S063",
+    "action": "初始化 TCP 滑动窗口与拥塞控制",
+    "actionDescription": "内核维护发送窗口、接收窗口、拥塞窗口 cwnd、ssthresh、RTT/RTO；后续数据传输按 ACK 和丢包动态调节。",
+    "actionType": "network-transport",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "操作系统 TCP 栈",
+      "拥塞控制算法"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S064",
+    "chromiumCode": null
+  },
+  {
+    "id": "S064",
+    "action": "判断是否需要 TLS",
+    "actionDescription": "HTTPS 必须在 TCP 上建立 TLS；明文 HTTP 可直接发送请求，但现代浏览器会尽量避免明文。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Network Service",
+      "BoringSSL"
+    ],
+    "positiveNext": "S065",
+    "negativeNext": "S069",
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S065",
+    "action": "初始化 TLS socket",
+    "actionDescription": "Chromium 创建 SSLClientSocketImpl，绑定底层 TCP socket，准备证书校验、SNI、ALPN、会话恢复等配置。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium SSLClientSocketImpl",
+      "BoringSSL"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S066",
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L357)"
+  },
+  {
+    "id": "S066",
+    "action": "构造 TLS 1.3 ClientHello",
+    "actionDescription": "ClientHello 包含 supported_versions、cipher_suites、key_share、SNI、ALPN(h2/http/1.1)、signature_algorithms、PSK 等扩展。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "BoringSSL",
+      "Chromium SSL"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S067",
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L689)"
+  },
+  {
+    "id": "S067",
+    "action": "设置 ALPN 协议列表",
+    "actionDescription": "浏览器把 h2、http/1.1 或相关协议编码成 ALPN 扩展，服务端将在握手中选择最终 HTTP 协议。",
+    "actionType": "network-security-protocol",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium SSL",
+      "BoringSSL"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S068",
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L824)"
+  },
+  {
+    "id": "S068",
+    "action": "执行 TLS 握手读写循环",
+    "actionDescription": "BoringSSL 通过 TCP socket 发送/接收握手消息；Chromium 的 DoHandshakeLoop 驱动异步状态机。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "SSLClientSocketImpl",
+      "BoringSSL",
+      "操作系统 TCP 栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S069",
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L1302)"
+  },
+  {
+    "id": "S069",
+    "action": "完成 ServerHello 与密钥派生",
+    "actionDescription": "服务端选择协议版本、密码套件和 key_share，双方使用 ECDHE 派生 handshake/application traffic secrets。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "BoringSSL"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S070",
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L933)"
+  },
+  {
+    "id": "S070",
+    "action": "校验证书链与主机名",
+    "actionDescription": "Chromium 校验证书链、有效期、SAN/CN、吊销信息、CT、企业根证书策略；失败会阻止或显示错误页。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium CertVerifier",
+      "BoringSSL"
+    ],
+    "positiveNext": "S071",
+    "negativeNext": "S130",
+    "next": null,
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L1084)"
+  },
+  {
+    "id": "S071",
+    "action": "完成 TLS Finished",
+    "actionDescription": "双方校验 Finished，握手完成；TLS 记录层开始用应用流量密钥加密 HTTP 数据。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "BoringSSL",
+      "SSLClientSocketImpl"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S072",
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L973)"
+  },
+  {
+    "id": "S072",
+    "action": "读取 ALPN 协商结果",
+    "actionDescription": "根据 ALPN 结果和 QUIC 路径选择 HTTP/3、HTTP/2 或 HTTP/1.1；若没有 ALPN，通常回退 HTTP/1.1。",
+    "actionType": "network-protocol",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Network Service"
+    ],
+    "positiveNext": "S073",
+    "negativeNext": "S076",
+    "next": null,
+    "chromiumCode": "[spdy_session.cc](https://github.com/chromium/chromium/blob/main/net/spdy/spdy_session.cc#L1339)"
+  },
+  {
+    "id": "S073",
+    "action": "创建 HTTP/2 SPDY session",
+    "actionDescription": "HTTP/2 在 Chromium 中由 spdy 模块实现；创建会话、发送 client connection preface 和 SETTINGS。",
+    "actionType": "network-http2",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium SpdySession"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S074",
+    "chromiumCode": "[spdy_session.cc](https://github.com/chromium/chromium/blob/main/net/spdy/spdy_session.cc#L803)"
+  },
+  {
+    "id": "S074",
+    "action": "创建 HTTP/2 stream",
+    "actionDescription": "为本次请求创建 stream，后续 HEADERS/DATA/WINDOW_UPDATE 在同一 TCP/TLS 连接上多路复用。",
+    "actionType": "network-http2",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium SpdyHttpStream"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S078",
+    "chromiumCode": "[spdy_http_stream.cc](https://github.com/chromium/chromium/blob/main/net/spdy/spdy_http_stream.cc#L64)"
+  },
+  {
+    "id": "S075",
+    "action": "创建 HTTP/3 stream",
+    "actionDescription": "HTTP/3 在 QUIC 会话上创建请求 stream，使用 QPACK 压缩头部并独立进行流量控制。",
+    "actionType": "network-http3",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium QuicHttpStream",
+      "QUIC"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S078",
+    "chromiumCode": "[quic_http_stream.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_http_stream.cc#L78)"
+  },
+  {
+    "id": "S076",
+    "action": "创建 HTTP/1.1 请求流",
+    "actionDescription": "HTTP/1.1 在 TLS/TCP 连接上按文本头部发送请求，连接可 keep-alive 但不具备 HTTP/2 的真正多路复用。",
+    "actionType": "network-http1",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium HttpNetworkTransaction"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S077",
+    "chromiumCode": null
+  },
+  {
+    "id": "S077",
+    "action": "序列化 HTTP/1.1 请求",
+    "actionDescription": "把请求行、Host、Cookie、Cache-Control、If-None-Match 等头序列化为字节流，交给 TLS/TCP 发送。",
+    "actionType": "network-application",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium HTTP",
+      "BoringSSL"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S081",
+    "chromiumCode": "[http_request_headers.cc](https://github.com/chromium/chromium/blob/main/net/http/http_request_headers.cc#L197)"
+  },
+  {
+    "id": "S078",
+    "action": "发送 HTTP/2/3 HEADERS",
+    "actionDescription": "HTTP/2 发送 HEADERS frame(HPACK)，HTTP/3 发送 HEADERS frame(QPACK)；请求体则拆成 DATA frame 或 QUIC stream 数据。",
+    "actionType": "network-http2-http3",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "SpdyHttpStream",
+      "QuicHttpStream"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S079",
+    "chromiumCode": "[spdy_http_stream.cc](https://github.com/chromium/chromium/blob/main/net/spdy/spdy_http_stream.cc#L272)"
+  },
+  {
+    "id": "S079",
+    "action": "应用层数据进入传输层",
+    "actionDescription": "HTTP 数据被 TLS 记录、TCP 段或 QUIC 包承载；TCP 按拥塞窗口发送，QUIC 在用户态实现丢包恢复和拥塞控制。",
+    "actionType": "network-layering",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "BoringSSL",
+      "TCP 栈",
+      "QUIC 栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S080",
+    "chromiumCode": "[quic_http_stream.cc](https://github.com/chromium/chromium/blob/main/net/quic/quic_http_stream.cc#L513)"
+  },
+  {
+    "id": "S080",
+    "action": "服务端/CDN 接收请求",
+    "actionDescription": "CDN 边缘节点终止 TLS/QUIC 或转发到源站；可命中边缘缓存，也可回源请求应用服务器。",
+    "actionType": "network-server",
+    "device": [
+      "CDN 边缘服务器",
+      "源站服务器",
+      "服务器 CPU",
+      "SSD/NVMe"
+    ],
+    "software": [
+      "CDN cache",
+      "Web Server",
+      "应用服务"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S081",
+    "chromiumCode": null
+  },
+  {
+    "id": "S081",
+    "action": "服务器生成响应",
+    "actionDescription": "服务器返回状态码、响应头、body；可能压缩 Brotli/Gzip、分块、流式传输、Server Push 已基本弃用。",
+    "actionType": "network-server",
+    "device": [
+      "服务器 CPU",
+      "内存",
+      "SSD/NVMe",
+      "网卡"
+    ],
+    "software": [
+      "Web Server",
+      "应用框架",
+      "数据库/缓存"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S082",
+    "chromiumCode": null
+  },
+  {
+    "id": "S082",
+    "action": "响应包沿网络返回",
+    "actionDescription": "响应经过 CDN/ISP/路由器/NAT/交换机回到客户端；NAT 根据连接表把公网端口映射回内网主机。",
+    "actionType": "network-routing",
+    "device": [
+      "CDN 边缘服务器",
+      "路由器",
+      "交换机",
+      "网卡",
+      "双绞线/光纤/Wi-Fi"
+    ],
+    "software": [
+      "路由器固件",
+      "操作系统网络栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S083",
+    "chromiumCode": null
+  },
+  {
+    "id": "S083",
+    "action": "客户端网卡接收数据",
+    "actionDescription": "网卡校验 FCS、DMA 到内存并触发中断或轮询；内核网络栈完成 IP/TCP/UDP 校验、重组、排序和 ACK。",
+    "actionType": "hardware-network",
+    "device": [
+      "网卡",
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "网卡驱动",
+      "操作系统网络栈"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S084",
+    "chromiumCode": "[tcp_client_socket.cc](https://github.com/chromium/chromium/blob/main/net/socket/tcp_client_socket.cc#L404)"
+  },
+  {
+    "id": "S084",
+    "action": "解密 TLS 或 QUIC 数据",
+    "actionDescription": "TLS 记录层或 QUIC 加密层验证 AEAD tag、解密密文、交付 HTTP frame/body 字节；失败会终止连接。",
+    "actionType": "network-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "BoringSSL",
+      "Chromium QUIC"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S085",
+    "chromiumCode": "[ssl_client_socket_impl.cc](https://github.com/chromium/chromium/blob/main/net/socket/ssl_client_socket_impl.cc#L422)"
+  },
+  {
+    "id": "S085",
+    "action": "解析响应头",
+    "actionDescription": "HTTP/1.1 解析文本响应头，HTTP/2/3 解码 HEADERS frame，生成 URLResponseHead、状态码、MIME、缓存控制和安全元数据。",
+    "actionType": "network-application",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Network Service",
+      "HTTP/2/3 解码器"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S086",
+    "chromiumCode": "[url_loader.cc](https://github.com/chromium/chromium/blob/main/services/network/url_loader.cc#L1186)"
+  },
+  {
+    "id": "S086",
+    "action": "处理 304 Not Modified",
+    "actionDescription": "如果 revalidation 返回 304，Chromium 把新响应头合并到旧缓存实体，body 直接来自缓存。",
+    "actionType": "network-cache",
+    "device": [
+      "CPU",
+      "内存",
+      "SSD/NVMe"
+    ],
+    "software": [
+      "Chromium HTTP Cache"
+    ],
+    "positiveNext": "S088",
+    "negativeNext": "S087",
+    "next": null,
+    "chromiumCode": "[http_cache_transaction.cc](https://github.com/chromium/chromium/blob/main/net/http/http_cache_transaction.cc#L2191)"
+  },
+  {
+    "id": "S087",
+    "action": "处理重定向状态码",
+    "actionDescription": "301/302/303/307/308 会更新 URL、方法和 referrer 策略，重新进入导航/网络流程；非重定向继续提交响应。",
+    "actionType": "network-application",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "URLLoader",
+      "NavigationRequest"
+    ],
+    "positiveNext": "S004",
+    "negativeNext": "S088",
+    "next": null,
+    "chromiumCode": "[url_loader.cc](https://github.com/chromium/chromium/blob/main/services/network/url_loader.cc#L790)"
+  },
+  {
+    "id": "S088",
+    "action": "执行响应安全检查",
+    "actionDescription": "ORB/CORB、CORS、MIME sniffing、Mixed Content、CSP、COEP/COOP、X-Frame-Options 等决定响应是否可被当前上下文使用。",
+    "actionType": "browser-security",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Network Service",
+      "Browser Process"
+    ],
+    "positiveNext": "S089",
+    "negativeNext": "S130",
+    "next": null,
+    "chromiumCode": "[navigation_request.cc](https://github.com/chromium/chromium/blob/main/content/browser/renderer_host/navigation_request.cc#L4809)"
+  },
+  {
+    "id": "S089",
+    "action": "WillProcessResponse 阶段",
+    "actionDescription": "Browser Process 在响应提交前运行 WillProcessResponse 检查，准备选择最终 RenderFrameHost。",
+    "actionType": "browser-navigation",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "NavigationRequest",
+      "Browser Process"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S090",
+    "chromiumCode": "[navigation_request.cc](https://github.com/chromium/chromium/blob/main/content/browser/renderer_host/navigation_request.cc#L8847)"
+  },
+  {
+    "id": "S090",
+    "action": "CommitNavigation 到 Renderer",
+    "actionDescription": "Browser Process 把响应头、URLLoaderClient endpoints、body data pipe 等通过 Mojo 交给目标 Renderer。",
+    "actionType": "browser-renderer-ipc",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Browser Process",
+      "Renderer Process",
+      "Mojo IPC"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S091",
+    "chromiumCode": "[navigation_request.cc](https://github.com/chromium/chromium/blob/main/content/browser/renderer_host/navigation_request.cc#L6827)"
+  },
+  {
+    "id": "S091",
+    "action": "Renderer 准备接收字节流",
+    "actionDescription": "Renderer 建立 DocumentLoader/FrameLoader，接入 Mojo data pipe，开始流式读取 HTML 响应体。",
+    "actionType": "frontend-loading",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Renderer Process",
+      "Blink Loader"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S092",
+    "chromiumCode": "[url_loader.cc](https://github.com/chromium/chromium/blob/main/services/network/url_loader.cc#L2124)"
+  },
+  {
+    "id": "S092",
+    "action": "处理 Content-Encoding 解压",
+    "actionDescription": "如果响应是 br/gzip/zstd 等压缩编码，网络层或加载层按流式方式解压成原始 HTML/CSS/JS 字节。",
+    "actionType": "frontend-loading",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Network Service",
+      "Blink Loader"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S093",
+    "chromiumCode": "[url_loader.cc](https://github.com/chromium/chromium/blob/main/services/network/url_loader.cc#L1527)"
+  },
+  {
+    "id": "S093",
+    "action": "字符集检测与解码",
+    "actionDescription": "根据 BOM、HTTP charset、meta charset、启发式规则把字节流解码为 Unicode 字符流。",
+    "actionType": "frontend-parsing",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink HTML Parser",
+      "编码检测器"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S094",
+    "chromiumCode": "[html_document_parser.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/parser/html_document_parser.cc#L1396)"
+  },
+  {
+    "id": "S094",
+    "action": "HTML parser 接收输入",
+    "actionDescription": "HTMLDocumentParser 将新到达的字符串追加到输入流，支持网络边到边解析，而不是等完整 HTML 下载完。",
+    "actionType": "frontend-parsing",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink HTMLDocumentParser"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S095",
+    "chromiumCode": "[html_document_parser.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/parser/html_document_parser.cc#L962)"
+  },
+  {
+    "id": "S095",
+    "action": "HTML Tokenizer 分词",
+    "actionDescription": "Tokenizer 把字符流解析成 start tag、end tag、text、comment、doctype 等 token，并维护脚本数据状态机。",
+    "actionType": "frontend-parsing",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink HTMLDocumentParser"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S096",
+    "chromiumCode": "[html_document_parser.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/parser/html_document_parser.cc#L682)"
+  },
+  {
+    "id": "S096",
+    "action": "Tree Builder 构建 DOM",
+    "actionDescription": "HTML tree construction 算法处理 token、隐式标签、错误恢复、命名空间，逐步创建 DOM Node 树。",
+    "actionType": "frontend-dom",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink DOM",
+      "HTML Tree Builder"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S097",
+    "chromiumCode": null
+  },
+  {
+    "id": "S097",
+    "action": "预扫描器发现关键资源",
+    "actionDescription": "Preload Scanner 在主解析可能被脚本阻塞时提前扫描 link/script/img/font 等资源，发起 preload/preconnect。",
+    "actionType": "frontend-loading",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink HTMLPreloadScanner"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S098",
+    "chromiumCode": "[html_preload_scanner.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/parser/html_preload_scanner.cc#L1254)"
+  },
+  {
+    "id": "S098",
+    "action": "创建预加载请求",
+    "actionDescription": "发现 rel=preload、modulepreload、stylesheet、script、image 后生成 PreloadRequest，进入资源调度器。",
+    "actionType": "frontend-loading",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink HTMLPreloadScanner",
+      "ResourceFetcher"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S099",
+    "chromiumCode": "[html_preload_scanner.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/parser/html_preload_scanner.cc#L247)"
+  },
+  {
+    "id": "S099",
+    "action": "调度子资源网络请求",
+    "actionDescription": "CSS、JS、字体、图片等子资源根据优先级、render-blocking 属性、fetchpriority、懒加载策略进入 Network Service。",
+    "actionType": "frontend-network",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Blink ResourceFetcher",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S100",
+    "chromiumCode": null
+  },
+  {
+    "id": "S100",
+    "action": "遇到外部 CSS",
+    "actionDescription": "stylesheet 默认阻塞渲染；浏览器并行下载 CSS，下载后由 CSS parser 解析成规则树。",
+    "actionType": "frontend-css",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Blink CSS Parser",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S101",
+    "chromiumCode": "[css_parser_impl.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/parser/css_parser_impl.cc#L488)"
+  },
+  {
+    "id": "S101",
+    "action": "解析 CSS stylesheet",
+    "actionDescription": "CSSParserImpl 解析选择器、声明、@media、@font-face、@import、层叠层等，生成 StyleSheet/CSSRule 对象。",
+    "actionType": "frontend-css",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink CSSParserImpl"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S102",
+    "chromiumCode": "[css_parser_impl.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/parser/css_parser_impl.cc#L488)"
+  },
+  {
+    "id": "S102",
+    "action": "解析 CSS 声明和值",
+    "actionDescription": "把 color、length、calc、var、url、font 等属性值解析为内部 CSSValue，并记录无效声明。",
+    "actionType": "frontend-css",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink CSSParserImpl"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S103",
+    "chromiumCode": "[css_parser_impl.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/parser/css_parser_impl.cc#L208)"
+  },
+  {
+    "id": "S103",
+    "action": "处理 @import 与字体资源",
+    "actionDescription": "@import 可能继续阻塞样式表完成；@font-face 触发字体下载，字体可影响文本度量和布局。",
+    "actionType": "frontend-css",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Blink CSS",
+      "Font Cache",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S104",
+    "chromiumCode": "[css_parser_impl.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/parser/css_parser_impl.cc#L408)"
+  },
+  {
+    "id": "S104",
+    "action": "生成 CSSOM 与样式表列表",
+    "actionDescription": "Document 将 author/user-agent/user 样式表、媒体查询结果和样式规则组织到 style engine 中。",
+    "actionType": "frontend-css",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink StyleEngine",
+      "Document"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S105",
+    "chromiumCode": "[document.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/dom/document.cc#L2763)"
+  },
+  {
+    "id": "S105",
+    "action": "遇到 parser-blocking script",
+    "actionDescription": "普通同步 script 会暂停 HTML 解析，等待已阻塞它的 CSS 完成，然后准备执行脚本。",
+    "actionType": "frontend-js",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink ScriptLoader",
+      "HTML Parser"
+    ],
+    "positiveNext": "S106",
+    "negativeNext": "S110",
+    "next": null,
+    "chromiumCode": "[script_loader.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/script/script_loader.cc#L518)"
+  },
+  {
+    "id": "S106",
+    "action": "下载并准备脚本",
+    "actionDescription": "外部脚本通过 Network Service 下载；内联脚本直接进入编译执行；module script 还会递归抓取依赖图。",
+    "actionType": "frontend-js",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Blink ScriptLoader",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S107",
+    "chromiumCode": "[script_loader.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/script/script_loader.cc#L1243)"
+  },
+  {
+    "id": "S107",
+    "action": "V8 解析 JavaScript",
+    "actionDescription": "V8 将源码解析为 AST，执行预解析、作用域分析、语法错误检查，并可能生成 Ignition 字节码。",
+    "actionType": "frontend-js",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "V8",
+      "Blink bindings"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S108",
+    "chromiumCode": null
+  },
+  {
+    "id": "S108",
+    "action": "执行 JavaScript",
+    "actionDescription": "JS 在主线程运行，可读写 DOM/CSSOM、注册事件、发起 fetch、修改布局相关属性；同步脚本执行期间 HTML 解析暂停。",
+    "actionType": "frontend-js",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "V8",
+      "Blink DOM",
+      "ScriptLoader"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S109",
+    "chromiumCode": "[script_loader.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/script/script_loader.cc#L1179)"
+  },
+  {
+    "id": "S109",
+    "action": "处理微任务与 DOM 变更",
+    "actionDescription": "Promise microtask、MutationObserver、custom elements reaction 等在检查点执行，可能继续修改 DOM 和样式脏标记。",
+    "actionType": "frontend-js",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "V8",
+      "Blink Event Loop"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S110",
+    "chromiumCode": null
+  },
+  {
+    "id": "S110",
+    "action": "恢复 HTML 解析",
+    "actionDescription": "同步脚本完成后，HTML parser 继续从输入流取 token；defer/module 脚本延后到文档解析完成附近执行。",
+    "actionType": "frontend-parsing",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink HTMLDocumentParser"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S111",
+    "chromiumCode": "[html_document_parser.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/parser/html_document_parser.cc#L626)"
+  },
+  {
+    "id": "S111",
+    "action": "构建完整 DOM / 到达 EOF",
+    "actionDescription": "网络流结束并处理完所有 token 后，Document 进入 interactive/complete 相关状态，触发 DOMContentLoaded 的前置条件。",
+    "actionType": "frontend-dom",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink DOM",
+      "HTML Parser"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S112",
+    "chromiumCode": null
+  },
+  {
+    "id": "S112",
+    "action": "执行 defer/module 脚本",
+    "actionDescription": "defer 与 module 脚本在 HTML 解析完成后按规则执行；module 还要等待依赖图和 top-level await。",
+    "actionType": "frontend-js",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink ScriptLoader",
+      "V8"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S113",
+    "chromiumCode": "[script_loader.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/script/script_loader.cc#L1304)"
+  },
+  {
+    "id": "S113",
+    "action": "触发 DOMContentLoaded 条件",
+    "actionDescription": "当文档解析完成且阻塞脚本执行完，浏览器排队 DOMContentLoaded；图片等非阻塞资源可继续加载。",
+    "actionType": "frontend-event",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink Document",
+      "Event Loop"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S114",
+    "chromiumCode": null
+  },
+  {
+    "id": "S114",
+    "action": "样式失效收集",
+    "actionDescription": "DOM/CSSOM 变化会标记元素样式 dirty；StyleEngine 计算需要重算的子树和选择器匹配范围。",
+    "actionType": "frontend-style",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink StyleEngine",
+      "Document"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S115",
+    "chromiumCode": "[document.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/dom/document.cc#L2549)"
+  },
+  {
+    "id": "S115",
+    "action": "样式重计算",
+    "actionDescription": "计算每个元素的 computed style：层叠、继承、变量解析、媒体查询、伪类伪元素、动画样式合成。",
+    "actionType": "frontend-style",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink StyleEngine"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S116",
+    "chromiumCode": "[document.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/dom/document.cc#L2763)"
+  },
+  {
+    "id": "S116",
+    "action": "构建 Layout Tree",
+    "actionDescription": "根据 DOM 和 computed style 生成 LayoutObject/LayoutBox 树；display:none 不生成布局对象，伪元素和匿名盒会生成。",
+    "actionType": "frontend-layout",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink Layout"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S117",
+    "chromiumCode": "[layout_object.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/layout/layout_object.cc#L460)"
+  },
+  {
+    "id": "S117",
+    "action": "执行布局算法",
+    "actionDescription": "计算每个盒子的尺寸、位置、行盒、浮动、flex/grid、绝对定位、滚动容器、fragmentation 等。",
+    "actionType": "frontend-layout",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink Layout",
+      "LayoutNG"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S118",
+    "chromiumCode": "[document.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/dom/document.cc#L3053)"
+  },
+  {
+    "id": "S118",
+    "action": "处理字体和图片尺寸影响",
+    "actionDescription": "字体加载、图片 intrinsic size、viewport、容器查询等可能导致 layout invalidation 和二次布局。",
+    "actionType": "frontend-layout",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Blink Layout",
+      "Font Cache",
+      "Image Decoder"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S119",
+    "chromiumCode": "[layout_box.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/layout/layout_box.cc#L2092)"
+  },
+  {
+    "id": "S119",
+    "action": "产生 Paint Invalidation",
+    "actionDescription": "样式、布局、滚动或视觉属性变化会标记需要重绘的对象和区域，减少不必要的全量绘制。",
+    "actionType": "frontend-paint",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink Paint Invalidator"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S120",
+    "chromiumCode": "[object_paint_invalidator.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/paint/object_paint_invalidator.cc#L95)"
+  },
+  {
+    "id": "S120",
+    "action": "生成 PaintLayer / stacking context",
+    "actionDescription": "Blink 根据定位、transform、opacity、filter、overflow、z-index 等构建 PaintLayer 和 stacking order。",
+    "actionType": "frontend-paint",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink PaintLayer"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S121",
+    "chromiumCode": "[paint_layer.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/paint/paint_layer.cc#L178)"
+  },
+  {
+    "id": "S121",
+    "action": "记录 Display Items / Paint Chunks",
+    "actionDescription": "Paint 阶段把背景、边框、文本、图片、阴影等绘制操作记录为 display item / paint chunk，而不是立即画到屏幕。",
+    "actionType": "frontend-paint",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink Paint"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S122",
+    "chromiumCode": "[layout_object.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/layout/layout_object.cc#L2040)"
+  },
+  {
+    "id": "S122",
+    "action": "决定合成层",
+    "actionDescription": "Compositing 根据 transform、opacity 动画、video、canvas、position:fixed、will-change、滚动等决定哪些内容提升到独立层。",
+    "actionType": "frontend-compositor",
+    "device": [
+      "CPU",
+      "内存",
+      "GPU"
+    ],
+    "software": [
+      "Blink Compositor",
+      "cc"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S123",
+    "chromiumCode": "[paint_layer.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/paint/paint_layer.cc#L2275)"
+  },
+  {
+    "id": "S123",
+    "action": "构建 Layer Tree",
+    "actionDescription": "Blink/cc 把绘制结果组织为 Layer Tree、property trees(transform/clip/effect/scroll)，准备提交给 compositor。",
+    "actionType": "frontend-compositor",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "cc LayerTreeHost"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S124",
+    "chromiumCode": "[layer_tree_host.cc](https://github.com/chromium/chromium/blob/main/cc/trees/layer_tree_host.cc#L115)"
+  },
+  {
+    "id": "S124",
+    "action": "调度 BeginMainFrame",
+    "actionDescription": "浏览器按照 BeginFrame/VSYNC 节奏调度主线程更新；动画、输入、滚动和样式布局会在帧预算内合并处理。",
+    "actionType": "frontend-compositor",
+    "device": [
+      "CPU",
+      "GPU",
+      "显示器"
+    ],
+    "software": [
+      "ui::Compositor",
+      "cc Scheduler"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S125",
+    "chromiumCode": "[compositor.cc](https://github.com/chromium/chromium/blob/main/ui/compositor/compositor.cc#L834)"
+  },
+  {
+    "id": "S125",
+    "action": "Commit Layer Tree 到 compositor thread",
+    "actionDescription": "主线程完成样式/布局/绘制记录后提交给 compositor thread，生成 pending tree，随后激活为 active tree。",
+    "actionType": "frontend-compositor",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "cc LayerTreeHost",
+      "Compositor Thread"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S126",
+    "chromiumCode": "[layer_tree_host.cc](https://github.com/chromium/chromium/blob/main/cc/trees/layer_tree_host.cc#L424)"
+  },
+  {
+    "id": "S126",
+    "action": "UpdateLayers / PaintContent",
+    "actionDescription": "cc 更新图层内容、损伤区域和资源引用，把需要光栅化的 paint chunks 分配到 tiles。",
+    "actionType": "frontend-compositor",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "cc LayerTreeHost"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S127",
+    "chromiumCode": "[layer_tree_host.cc](https://github.com/chromium/chromium/blob/main/cc/trees/layer_tree_host.cc#L958)"
+  },
+  {
+    "id": "S127",
+    "action": "准备 tiles 和光栅任务",
+    "actionDescription": "TileManager 根据可见区域、优先级、内存限制为 tile 分配资源，并创建 raster task。",
+    "actionType": "frontend-raster",
+    "device": [
+      "CPU",
+      "内存",
+      "GPU"
+    ],
+    "software": [
+      "cc TileManager",
+      "Raster Worker Threads"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S131",
+    "chromiumCode": "[tile_manager.cc](https://github.com/chromium/chromium/blob/main/cc/tiles/tile_manager.cc#L672)"
+  },
+  {
+    "id": "S128",
+    "action": "从 BFCache 恢复页面",
+    "actionDescription": "恢复冻结的 Document、JS heap、DOM、渲染状态和页面生命周期；仍需重新提交可见帧。",
+    "actionType": "browser-cache-restore",
+    "device": [
+      "CPU",
+      "内存",
+      "GPU"
+    ],
+    "software": [
+      "Chromium BFCache",
+      "Renderer Process"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S124",
+    "chromiumCode": null
+  },
+  {
+    "id": "S129",
+    "action": "同文档导航快速更新",
+    "actionDescription": "hash 或 History API 导航更新 URL、历史条目、滚动位置和事件，不重新下载主文档。",
+    "actionType": "frontend-navigation",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Renderer Process",
+      "Browser Process"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S124",
+    "chromiumCode": null
+  },
+  {
+    "id": "S130",
+    "action": "导航失败或错误页",
+    "actionDescription": "DNS/TLS/证书/安全策略/网络错误会生成错误页或中止；浏览器释放部分资源并向用户展示错误原因。",
+    "actionType": "browser-error",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Browser Process",
+      "Renderer Process",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S131",
+    "action": "Raster worker 光栅化 tiles",
+    "actionDescription": "Raster 线程把 display items 执行为 Skia 绘制命令，生成位图或 GPU texture；图片解码也可能在此阶段发生。",
+    "actionType": "frontend-raster",
+    "device": [
+      "CPU",
+      "内存",
+      "GPU"
+    ],
+    "software": [
+      "Raster Worker Threads",
+      "Skia",
+      "cc TileManager"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S132",
+    "chromiumCode": "[tile_manager.cc](https://github.com/chromium/chromium/blob/main/cc/tiles/tile_manager.cc#L1447)"
+  },
+  {
+    "id": "S132",
+    "action": "GPU 资源分配与上传",
+    "actionDescription": "Tile 结果上传到 GPU texture 或共享图像；GPU 内存管理器根据预算回收不可见 tile。",
+    "actionType": "frontend-gpu",
+    "device": [
+      "CPU",
+      "GPU",
+      "显存",
+      "内存"
+    ],
+    "software": [
+      "cc TileManager",
+      "GPU Process",
+      "Skia Ganesh/Graphite"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S133",
+    "chromiumCode": "[tile_manager.cc](https://github.com/chromium/chromium/blob/main/cc/tiles/tile_manager.cc#L882)"
+  },
+  {
+    "id": "S133",
+    "action": "提交 GPU Command Buffer",
+    "actionDescription": "Renderer/Compositor 通过 command buffer 向 GPU Process 发送绘制命令；GPU Process 校验、调度并提交给图形 API。",
+    "actionType": "frontend-gpu",
+    "device": [
+      "CPU",
+      "GPU",
+      "显存"
+    ],
+    "software": [
+      "GPU Process",
+      "CommandBufferStub"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S134",
+    "chromiumCode": "[command_buffer_stub.cc](https://github.com/chromium/chromium/blob/main/gpu/ipc/service/command_buffer_stub.cc#L477)"
+  },
+  {
+    "id": "S134",
+    "action": "GPU 上下文 MakeCurrent / 执行命令",
+    "actionDescription": "GPU Process 确保图形上下文当前有效，执行 draw、blend、texture sampling、clip、filter 等 GPU 指令。",
+    "actionType": "frontend-gpu",
+    "device": [
+      "GPU",
+      "CPU",
+      "显存"
+    ],
+    "software": [
+      "GPU Process",
+      "图形驱动",
+      "CommandBufferStub"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S135",
+    "chromiumCode": "[command_buffer_stub.cc](https://github.com/chromium/chromium/blob/main/gpu/ipc/service/command_buffer_stub.cc#L287)"
+  },
+  {
+    "id": "S135",
+    "action": "Viz 聚合 CompositorFrame",
+    "actionDescription": "Viz Display 聚合来自页面、iframe、视频、UI 的 CompositorFrame，生成 render pass 列表和最终损伤区域。",
+    "actionType": "frontend-viz",
+    "device": [
+      "CPU",
+      "GPU",
+      "内存"
+    ],
+    "software": [
+      "Viz Display",
+      "SurfaceAggregator"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S136",
+    "chromiumCode": "[display.cc](https://github.com/chromium/chromium/blob/main/components/viz/service/display/display.cc#L773)"
+  },
+  {
+    "id": "S136",
+    "action": "DrawAndSwap 绘制并交换缓冲",
+    "actionDescription": "Viz renderer 执行最终 draw，调用 SwapBuffers/Present，把后缓冲提交给 OS compositor 或显示系统。",
+    "actionType": "frontend-viz",
+    "device": [
+      "GPU",
+      "显存",
+      "显示控制器"
+    ],
+    "software": [
+      "Viz Display",
+      "GPU Process",
+      "图形驱动"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S137",
+    "chromiumCode": "[display.cc](https://github.com/chromium/chromium/blob/main/components/viz/service/display/display.cc#L1129)"
+  },
+  {
+    "id": "S137",
+    "action": "OS compositor 合成窗口",
+    "actionDescription": "macOS WindowServer、Windows DWM 或 Linux compositor 把浏览器窗口与其他窗口、光标、透明效果合成到桌面帧。",
+    "actionType": "hardware-display",
+    "device": [
+      "GPU",
+      "显存",
+      "显示控制器"
+    ],
+    "software": [
+      "OS Compositor",
+      "图形驱动"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S138",
+    "chromiumCode": null
+  },
+  {
+    "id": "S138",
+    "action": "等待 VSYNC / 帧呈现反馈",
+    "actionDescription": "显示系统按刷新率在 VSYNC 边界扫描新帧；Chromium 接收 presentation feedback 用于性能指标和调度。",
+    "actionType": "hardware-display",
+    "device": [
+      "GPU",
+      "显示器",
+      "显示控制器"
+    ],
+    "software": [
+      "ui::Compositor",
+      "Viz Display"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S139",
+    "chromiumCode": "[display.cc](https://github.com/chromium/chromium/blob/main/components/viz/service/display/display.cc#L1334)"
+  },
+  {
+    "id": "S139",
+    "action": "显示器扫描输出像素",
+    "actionDescription": "显示控制器按行扫描 framebuffer，经 HDMI/DisplayPort/eDP 输出到面板，像素电路改变亮度和颜色，人眼看到网页。",
+    "actionType": "hardware-display",
+    "device": [
+      "显示控制器",
+      "显示器",
+      "GPU"
+    ],
+    "software": [
+      "显示驱动",
+      "面板固件"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S140",
+    "chromiumCode": null
+  },
+  {
+    "id": "S140",
+    "action": "触发 load / 继续异步资源",
+    "actionDescription": "主资源和阻塞资源完成后触发 load；懒加载图片、async 脚本、fetch、WebSocket、定时器等继续由事件循环调度。",
+    "actionType": "frontend-event",
+    "device": [
+      "CPU",
+      "内存",
+      "网卡"
+    ],
+    "software": [
+      "Renderer Event Loop",
+      "Blink",
+      "V8"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S141",
+    "chromiumCode": null
+  },
+  {
+    "id": "S141",
+    "action": "采集性能指标",
+    "actionDescription": "浏览器记录 Navigation Timing、Resource Timing、FCP、LCP、CLS、INP、TTFB 等，用于 DevTools、PerformanceObserver 和遥测。",
+    "actionType": "frontend-performance",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Blink Performance Timeline",
+      "DevTools"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": "S142",
+    "chromiumCode": null
+  },
+  {
+    "id": "S142",
+    "action": "进入稳定帧循环",
+    "actionDescription": "页面进入交互状态；后续输入、动画、滚动和网络请求会重复事件循环、样式布局、绘制、合成与显示流程。",
+    "actionType": "frontend-runtime",
+    "device": [
+      "CPU",
+      "GPU",
+      "内存",
+      "网卡",
+      "显示器"
+    ],
+    "software": [
+      "Renderer Process",
+      "GPU Process",
+      "Network Service"
+    ],
+    "positiveNext": null,
+    "negativeNext": null,
+    "next": null,
+    "chromiumCode": null
+  },
+  {
+    "id": "S143",
+    "action": "复用连接协议分派",
+    "actionDescription": "对已存在连接，根据连接上已协商的协议选择复用方式：HTTP/2/HTTP/3 创建新 stream 并发送 HEADERS，HTTP/1.1 keep-alive 串行发送文本请求。",
+    "actionType": "network-protocol",
+    "device": [
+      "CPU",
+      "内存"
+    ],
+    "software": [
+      "Chromium Socket Pool",
+      "SpdySession",
+      "QuicSession",
+      "HTTP/1.1 connection"
+    ],
+    "positiveNext": "S078",
+    "negativeNext": "S077",
+    "next": null,
+    "chromiumCode": "[spdy_session.cc](https://github.com/chromium/chromium/blob/main/net/spdy/spdy_session.cc#L1500)"
+  }
+]

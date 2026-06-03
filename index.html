@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chromium URL → Render — 全流程可视化</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0
+    }
+
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #21262d;
+      --border: #30363d;
+      --text: #e6edf3;
+      --text2: #8b949e;
+      --text3: #6e7681;
+      --accent: #58a6ff;
+      --accent2: #3fb950;
+      --accent3: #d29922;
+      --accent4: #f78166;
+      --accent5: #bc8cff;
+      --danger: #f85149;
+      --font-mono: 'SF Mono', 'Fira Code', monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    html,
+    body {
+      height: 100%;
+      overflow: hidden
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      user-select: none
+    }
+
+    /* Top bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+      min-height: 48px
+    }
+
+    .top-bar .logo {
+      font-size: 15px;
+      font-weight: 600;
+      background: linear-gradient(135deg, var(--accent), var(--accent5));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap
+    }
+
+    .omnibox {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      background: var(--surface2);
+      border-radius: 18px;
+      padding: 4px 10px;
+      border: 1px solid transparent;
+      transition: .2s;
+      max-width: 420px
+    }
+
+    .omnibox:focus-within {
+      border-color: var(--accent)
+    }
+
+    .omnibox .mode-icon {
+      display: flex;
+      align-items: center;
+      margin-right: 4px;
+      color: var(--text3)
+    }
+
+    .omnibox input {
+      flex: 1;
+      background: none;
+      border: none;
+      color: var(--text);
+      font-size: 14px;
+      outline: none
+    }
+
+    .omnibox .go-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 3px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      font-weight: 600;
+      display: flex;
+      align-items: center
+    }
+
+    .omnibox .go-btn:hover {
+      filter: brightness(1.2)
+    }
+
+    .omnibox .go-btn:disabled {
+      opacity: .5;
+      cursor: not-allowed
+    }
+
+    .omnibox .se-btn {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text2);
+      border-radius: 8px;
+      padding: 2px 8px;
+      cursor: pointer;
+      font-size: 12px;
+      margin-right: 6px;
+      white-space: nowrap
+    }
+
+    .omnibox .se-btn:hover {
+      color: var(--text);
+      border-color: #555
+    }
+
+    .se-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      margin-top: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+      z-index: 50;
+      min-width: 150px;
+      overflow: hidden
+    }
+
+    .se-dropdown.open {
+      display: block
+    }
+
+    .se-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text)
+    }
+
+    .se-option:hover {
+      background: var(--surface2)
+    }
+
+    .se-option.active {
+      color: var(--accent)
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 4px
+    }
+
+    .ctrl-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text2);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      transition: .2s;
+      white-space: nowrap
+    }
+
+    .ctrl-btn:hover {
+      color: var(--text);
+      border-color: #555
+    }
+
+    .ctrl-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff
+    }
+
+    .ctrl-btn.warn {
+      background: var(--danger);
+      border-color: var(--danger)
+    }
+
+    .speed-btn {
+      background: none;
+      border: none;
+      color: var(--text3);
+      padding: 2px 8px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 12px;
+      font-family: var(--font-mono)
+    }
+
+    .speed-btn.active {
+      background: var(--accent);
+      color: #fff
+    }
+
+    .zoom-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 70px;
+      height: 4px;
+      background: var(--surface2);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer
+    }
+
+    .zoom-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer
+    }
+
+    .zoom-reset-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text3);
+      border-radius: 4px;
+      padding: 1px 4px;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1
+    }
+
+    .zoom-reset-btn:hover {
+      color: var(--text);
+      border-color: #555
+    }
+
+    /* Canvas */
+    #flowCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      background: var(--bg)
+    }
+
+    #flowCanvas:active {
+      cursor: grabbing
+    }
+
+    /* Minimap */
+    #minimap {
+      position: absolute;
+      bottom: 8px;
+      right: 12px;
+      width: 200px;
+      height: 100px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: rgba(13, 17, 23, .85);
+      z-index: 10;
+      cursor: pointer
+    }
+
+    /* Info bar */
+    .info-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      min-height: 62px
+    }
+
+    .info-bar .step-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 100px
+    }
+
+    .info-bar .step-id {
+      font-size: 22px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      color: var(--accent)
+    }
+
+    .info-bar .step-type {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 8px;
+      font-weight: 600;
+      white-space: nowrap
+    }
+
+    .info-bar .step-info {
+      flex: 1;
+      min-width: 0
+    }
+
+    .info-bar .step-action {
+      font-size: 14px;
+      font-weight: 600
+    }
+
+    .info-bar .step-desc {
+      font-size: 12px;
+      color: var(--text2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis
+    }
+
+    .info-bar .step-meta {
+      font-size: 12px;
+      color: var(--text3);
+      display: flex;
+      gap: 12px;
+      align-items: center
+    }
+
+    .info-bar .step-source a {
+      color: var(--accent5);
+      text-decoration: none;
+      font-size: 12px
+    }
+
+    .info-bar .step-source a:hover {
+      text-decoration: underline
+    }
+
+    /* Progress */
+    .color-legend {
+      display: flex;
+      gap: 10px;
+      padding: 3px 16px;
+      background: var(--surface);
+      flex-wrap: wrap;
+      font-size: 10px;
+      color: var(--text3);
+      align-items: center
+    }
+
+    .color-legend .leg-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap
+    }
+
+    .color-legend .leg-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      flex-shrink: 0
+    }
+
+    .progress-wrap {
+      height: 3px;
+      background: var(--surface2)
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      transition: width .3s
+    }
+
+    /* Canvas + iframe container */
+    .flow-area {
+      flex: 1 1 0%;
+      width: 100%;
+      position: relative;
+      overflow: hidden;
+      min-height: 200px
+    }
+
+    /* iframe overlay */
+    .page-overlay {
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      border: none;
+      background: #fff;
+      z-index: 20;
+      display: none
+    }
+
+    .page-overlay.show {
+      display: block !important
+    }
+
+    .page-overlay-close {
+      position: absolute;
+      top: 8px;
+      right: 16px;
+      z-index: 25;
+      display: none
+    }
+
+    .page-overlay-close.show {
+      display: block
+    }
+
+    /* Network info panel */
+    .net-panel {
+      position: absolute;
+      top: 8px;
+      right: 12px;
+      width: 300px;
+      max-height: 60%;
+      background: rgba(22, 27, 34, .94);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      z-index: 15;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, .5);
+      overflow-y: auto;
+      display: none;
+      pointer-events: auto
+    }
+
+    .net-panel.show {
+      display: block
+    }
+
+    .net-panel .np-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--accent2);
+      position: sticky;
+      top: 0
+    }
+
+    .net-panel .np-body {
+      padding: 8px 10px;
+      line-height: 1.6
+    }
+
+    .net-panel .np-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 1px
+    }
+
+    .net-panel .np-key {
+      color: var(--text3);
+      min-width: 70px;
+      flex-shrink: 0
+    }
+
+    .net-panel .np-val {
+      color: var(--accent);
+      word-break: break-all
+    }
+
+    .net-panel .np-val.hl {
+      color: var(--accent2);
+      font-weight: 600
+    }
+
+    .net-panel .np-section {
+      color: var(--accent5);
+      font-size: 10px;
+      font-weight: 700;
+      margin: 6px 0 3px;
+      padding-top: 4px;
+      border-top: 1px solid var(--border)
+    }
+
+    .net-panel .np-ip {
+      display: inline-block;
+      background: rgba(63, 185, 80, .2);
+      color: var(--accent2);
+      padding: 0 4px;
+      border-radius: 2px;
+      font-size: 10px;
+      margin: 1px 2px
+    }
+
+    /* Tooltip */
+    .canvas-tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 11px;
+      z-index: 30;
+      display: none;
+      max-width: 300px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .4)
+    }
+
+    .canvas-tooltip .tt-id {
+      font-weight: 700;
+      font-family: var(--font-mono);
+      color: var(--accent)
+    }
+
+    .canvas-tooltip .tt-action {
+      color: var(--text);
+      margin-top: 2px
+    }
+
+    .canvas-tooltip .tt-branch {
+      margin-top: 4px;
+      font-size: 10px;
+      line-height: 1.5
+    }
+  </style>
+</head>
+
+<body>
+  <div class="top-bar">
+    <span class="logo">Chromium Flow</span>
+    <div class="omnibox" id="omniboxWrap" style="position:relative">
+      <span class="mode-icon" id="modeIcon"></span>
+      <span id="seBtn" class="se-btn" style="display:none"><span id="seIcon"></span><span id="seLabel"></span></span>
+      <div class="se-dropdown" id="seDropdown"></div>
+      <input type="text" id="urlInput" placeholder="输入网址或搜索..." value="https://demo.example">
+      <button class="go-btn" id="goBtn"></button>
+    </div>
+    <div class="ctrl-group">
+      <button class="ctrl-btn" id="btnPlay"><span id="iconPlay"></span><span id="labelPlay">播放</span></button>
+      <button class="ctrl-btn" id="btnReset"><span id="iconReset"></span><span>重置</span></button>
+      <span style="color:var(--text3);font-size:10px">|</span>
+      <button class="speed-btn active" data-speed="1">1x</button>
+      <button class="speed-btn" data-speed="5">5x</button>
+      <button class="speed-btn" data-speed="20">20x</button>
+      <button class="speed-btn" data-speed="50">50x</button>
+    </div>
+    <span style="color:var(--text3);font-size:10px">|</span>
+    <input type="range" class="zoom-slider" id="zoomSlider" min="25" max="400" value="100" title="缩放">
+    <button class="zoom-reset-btn" id="zoomResetBtn" title="重置缩放">1:1</button>
+    <span style="font-size:11px;color:var(--text3);font-family:var(--font-mono);white-space:nowrap" id="statDisplay">0/143</span>
+  </div>
+
+  <div class="flow-area">
+    <canvas id="flowCanvas"></canvas>
+    <canvas id="minimap"></canvas>
+    <div class="net-panel" id="netPanel">
+      <div class="np-header"><span>网络实时数据</span><span id="netStepRef"></span></div>
+      <div class="np-body" id="netBody"></div>
+    </div>
+    <iframe id="pageFrame" class="page-overlay" src="mock-page.html"></iframe>
+    <div class="page-overlay-close" id="overlayBar">
+      <button id="overlayClose" onclick="closeOverlay()" style="background:rgba(0,0,0,.45);color:#fff;border:none;border-radius:4px;padding:4px 12px;cursor:pointer;font-size:12px;font-family:var(--font-sans)">✕ 关闭</button>
+    </div>
+  </div>
+
+  <div class="info-bar">
+    <div class="step-badge">
+      <div class="step-id" id="stepId">—</div>
+      <div class="step-type" id="stepType">—</div>
+    </div>
+    <div class="step-info">
+      <div class="step-action" id="stepAction">输入 URL 开始</div>
+      <div class="step-meta">
+        <span>🖥 <span id="stepDevices">—</span></span>
+        <span>⚙ <span id="stepSoftware">—</span></span>
+        <span class="step-source" id="stepSource" style="display:none">📄 <a href="#" target="_blank" id="stepSourceLink">源码</a></span>
+      </div>
+    </div>
+  </div>
+  <div class="color-legend" id="colorLegend"></div>
+  <div class="progress-wrap">
+    <div class="progress-fill" id="progressFill" style="width:0%"></div>
+  </div>
+
+
+  <div class="canvas-tooltip" id="tooltip"></div>
+
+  <script src="api.js"></script>
+<script>
+    // ===== Icons =====
+    const I = (n, s = 16) => {
+      const t = {
+        lock: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>',
+        search: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>',
+        arrowRight: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>',
+        play: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3.5v17a.5.5 0 00.76.43l14-8.5a.5.5 0 000-.86l-14-8.5A.5.5 0 006 3.5z"/></svg>',
+        pause: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>',
+        reset: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 019-9 9.75 9.75 0 016.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 01-9 9 9.75 9.75 0 01-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>',
+        globe: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 000 20M2 12h20"/></svg>',
+        check: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>',
+        alert: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m21.73 18-8-14a2 2 0 00-3.48 0l-8 14A2 2 0 004 21h16a2 2 0 001.73-3z"/><path d="M12 9v4M12 17h.01"/></svg>'
+      };
+      return t[n] || ''
+    };
+
+    // ===== State =====
+    const BASE_STEP_MS = 3000;
+    let stepsMap = new Map(),
+      allSteps = [],
+      currentPath = [],
+      currentIdx = -1,
+      isPlaying = false,
+      speedMult = 1,
+      animTimer = null,
+      elapsedReal = 0,
+      elapsedTimer = null;
+    let skippedPaths = {};
+    let stepResults = {}; // stepId → processed result data for display
+
+    // ===== URL normalization (S003) =====
+    function normalizeURL(raw) {
+      const result = { input: raw, steps: [] };
+      let t = raw;
+      // Step 1: trim whitespace
+      const trimmed = t.trim();
+      if (trimmed !== t) { result.steps.push('去除首尾空白'); t = trimmed }
+      // Step 2: convert full-width characters to half-width
+      const fullWidthMap = {
+        '　': ' ', '！': '!', '＂': '"', '＃': '#', '＄': '$', '％': '%', '＆': '&', '＼': '\'',
+        '（': '(', '）': ')', '＊': '*', '＋': '+', '，': ',', '－': '-', '．': '.', '／': '/',
+        '：': ':', '；': ';', '＜': '<', '＝': '=', '＞': '>', '？': '?', '＠': '@',
+        '［': '[', '］': ']', '＾': '^', '＿': '_', '｀': '`', '｛': '{', '｜': '|', '｝': '}',
+        '～': '~', '。': '.', '、': ',', '【': '[', '】': ']', '《': '<', '》': '>',
+        '｡': '.', '､': ',', '･': '-', '￠': '$', '￡': '£', '￢': '¬', '￣': '_',
+      };
+      let converted = '';
+      let hasFullWidth = false;
+      for (const ch of t) {
+        const hw = fullWidthMap[ch];
+        if (hw) { converted += hw; hasFullWidth = true }
+        else { converted += ch }
+      }
+      if (hasFullWidth) { result.steps.push('全角字符转半角'); t = converted }
+      // Step 3: replace common Chinese-domain typos
+      if (t.includes('。')) { t = t.replace(/。/g, '.'); result.steps.push('句号→点号') }
+      // Step 4: collapse multiple dots (but not slashes — keep scheme:// intact)
+      const beforeCollapse = t;
+      t = t.replace(/\.{2,}/g, '.');
+      // Only collapse 3+ consecutive slashes (preserve https:// and http://)
+      t = t.replace(/([^:])\/{3,}/g, '$1/').replace(/^\/{3,}/, '//');
+      if (t !== beforeCollapse) result.steps.push('合并重复分隔符');
+      result.normalized = t;
+      return result
+    }
+
+    // ===== URL parsing display (S004) =====
+    function parseURLDisplay(url) {
+      try {
+        const u = new URL(url);
+        return [
+          { k: 'scheme', v: u.protocol.replace(':', '') },
+          { k: 'host', v: u.hostname },
+          { k: 'port', v: u.port || (u.protocol === 'https:' ? '443' : '80') },
+          { k: 'path', v: u.pathname || '/' },
+          { k: 'query', v: u.search || '(无)' },
+          { k: 'fragment', v: u.hash || '(无)' },
+        ]
+      } catch (e) {
+        return [{ k: 'error', v: '无法解析: ' + e.message }]
+      }
+    }
+
+    let realData = null; // { url, dns: {hostname,ipv4,ipv6,error}, head: {status,headers,error} }
+
+    async function fetchRealData(url) {
+      realData = { url, dns: null, head: null };
+      realData.dns = await API.dns(url);
+      realData.head = await API.head(url);
+      console.log('realData loaded:', realData);
+      if (currentIdx >= 0 && $('#netPanel').classList.contains('show')) {
+        const curId = currentPath[currentIdx];
+        if (curId) showNetPanel(curId);
+      }
+    }
+
+    function showNetPanel(stepId) {
+      const step = stepsMap.get(stepId);
+      if (!step) { $('#netPanel').classList.remove('show'); return }
+      const at = step.actionType || '';
+      // Lazy-fetch network data if not loaded yet
+      if (!realData && (at.startsWith('network-') || at.startsWith('browser-network'))) {
+        const url = $('#urlInput').value;
+        if (url) { realData = { url, dns: null, head: null }; fetchRealData(url) }
+      }
+      let h = '', show = false;
+      const waiting = '<span style="color:var(--text3)">加载中...</span>';
+
+      // S001: raw input
+      if (stepId === 'S001' && stepResults.S001) {
+        show = true;
+        h += '<div class="np-section">用户输入</div>';
+        h += '<div class="np-row"><span class="np-key">原始输入</span><span class="np-val hl">' + escH(stepResults.S001) + '</span></div>';
+      }
+      // S002: URL vs search
+      if (stepId === 'S002' && stepResults.S002) {
+        show = true;
+        h += '<div class="np-section">Omnibox 判定</div>';
+        h += '<div class="np-row"><span class="np-key">结果</span><span class="np-val hl">' + escH(stepResults.S002) + '</span></div>';
+      }
+      // S003: normalization
+      if (stepId === 'S003' && stepResults.S003) {
+        show = true;
+        const n = stepResults.S003;
+        h += '<div class="np-section">规范化结果</div>';
+        h += '<div class="np-row"><span class="np-key">输入</span><span class="np-val">' + escH(n.input) + '</span></div>';
+        if (n.steps.length) {
+          n.steps.forEach(s => { h += '<div class="np-row"><span class="np-key">处理</span><span class="np-val" style="color:var(--accent3)">' + escH(s) + '</span></div>' });
+        }
+        h += '<div class="np-row"><span class="np-key">规范化后</span><span class="np-val hl">' + escH(n.normalized) + '</span></div>';
+      }
+      // S004: GURL parse
+      if (stepId === 'S004' && stepResults.S004) {
+        show = true;
+        h += '<div class="np-section">GURL 解析结果</div>';
+        stepResults.S004.forEach(({ k, v }) => {
+          h += '<div class="np-row"><span class="np-key">' + escH(k) + '</span><span class="np-val hl">' + escH(v) + '</span></div>';
+        });
+      }
+      // S005: final URL
+      if (stepId === 'S005' && stepResults.S005) {
+        show = true;
+        h += '<div class="np-section">补全 scheme / 端口</div>';
+        h += '<div class="np-row"><span class="np-key">最终 URL</span><span class="np-val hl">' + escH(stepResults.S005) + '</span></div>';
+      }
+
+      // DNS steps: show resolved IPs
+      if (at.startsWith('network-dns')) {
+        show = true;
+        if (!realData || !realData.dns) {
+          h = waiting
+        } else {
+          show = true;
+          const d = realData.dns;
+          h += '<div class="np-section">DNS 解析结果</div>';
+          h += '<div class="np-row"><span class="np-key">域名</span><span class="np-val hl">' + escH(d.hostname || '—') + '</span></div>';
+          if (d.ipv4 && d.ipv4.length) {
+            h += '<div class="np-row"><span class="np-key">IPv4</span><span class="np-val">';
+            d.ipv4.forEach(ip => {
+              h += '<span class="np-ip">' + escH(ip) + '</span>'
+            });
+            h += '</span></div>';
+          }
+          if (d.ipv6 && d.ipv6.length) {
+            h += '<div class="np-row"><span class="np-key">IPv6</span><span class="np-val hl">' + escH(d.ipv6[0]) + '</span></div>';
+          }
+          if (d.error) {
+            h += '<div class="np-row"><span class="np-key">错误</span><span class="np-val" style="color:#f85149">' + escH(d.error) + '</span></div>';
+          }
+        }
+      }
+
+      // Network/transport steps: show connection info
+      if (at.startsWith('network-transport') || at.startsWith('network-layering') || at.startsWith('network-link')) {
+        show = true;
+        if (!realData || !realData.dns) {
+          h = waiting
+        } else {
+          const dns = realData.dns;
+          const rip = (dns.ipv4 && dns.ipv4.length) ? dns.ipv4[0] : ((dns.ipv6 && dns.ipv6.length) ? dns.ipv6[0] : '?.?.?.?');
+          const port = realData.url.startsWith('https') ? 443 : 80;
+          h += '<div class="np-section">TCP 连接</div>';
+          h += '<div class="np-row"><span class="np-key">目标地址</span><span class="np-val hl">' + escH(rip) + ':' + port + '</span></div>';
+          if (stepId === 'S053' || stepId === 'S060' || stepId === 'S061' || stepId === 'S062') {
+            const flags = stepId === 'S053' ? 'SYN' : stepId === 'S060' ? 'SYN-ACK' : 'ACK';
+            h += '<div class="np-section">TCP 报文段</div>';
+            h += '<div class="np-row"><span class="np-key">标志位</span><span class="np-val hl">' + flags + '</span></div>';
+            h += '<div class="np-row"><span class="np-key">目标端口</span><span class="np-val hl">' + port + '</span></div>';
+            h += '<div class="np-row"><span class="np-key">窗口大小</span><span class="np-val">65535</span></div>';
+            h += '<div class="np-row"><span class="np-key">MSS</span><span class="np-val">1460</span></div>';
+          }
+        }
+      }
+
+      // HTTP/response steps: show real headers
+      if (at.startsWith('network-http') || at.startsWith('network-application') || at === 'browser-network-ipc') {
+        show = true;
+        if (!realData || !realData.head) {
+          h = waiting
+        } else {
+          const hd = realData.head;
+          if (stepId === 'S014' || stepId === 'S078' || stepId === 'S077') {
+            h += '<div class="np-section">HTTP 请求头</div>';
+            h += '<div class="np-row"><span class="np-key">Host</span><span class="np-val hl">' + escH((realData.dns && realData.dns.hostname) || '—') + '</span></div>';
+            h += '<div class="np-row"><span class="np-key">User-Agent</span><span class="np-val">Chromium/131.0...</span></div>';
+            h += '<div class="np-row"><span class="np-key">Accept</span><span class="np-val">text/html,...</span></div>';
+          }
+          if (stepId === 'S085') {
+            h += '<div class="np-section">HTTP 响应</div>';
+            h += '<div class="np-row"><span class="np-key">状态码</span><span class="np-val hl">' + (hd.status || '—') + '</span></div>';
+            const ct = hd.headers && hd.headers['content-type'];
+            if (ct) h += '<div class="np-row"><span class="np-key">Content-Type</span><span class="np-val">' + escH(ct) + '</span></div>';
+            const srv = hd.headers && hd.headers['server'];
+            if (srv) h += '<div class="np-row"><span class="np-key">Server</span><span class="np-val">' + escH(srv) + '</span></div>';
+            const cl = hd.headers && hd.headers['content-length'];
+            if (cl) h += '<div class="np-row"><span class="np-key">大小</span><span class="np-val hl">' + escH(cl) + ' bytes</span></div>';
+            if (hd.error) h += '<div class="np-row"><span class="np-key">错误</span><span class="np-val" style="color:#f85149">' + escH(hd.error) + '</span></div>';
+          }
+        }
+      }
+
+      if (show && h) {
+        $('#netPanel').classList.add('show');
+        $('#netStepRef').textContent = stepId;
+        $('#netBody').innerHTML = h;
+      } else {
+        $('#netPanel').classList.remove('show');
+      }
+    }
+
+    function escH(s) {
+      if (s == null) return '';
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    }
+    const $ = s => document.querySelector(s);
+
+    // ===== Search =====
+    const SEARCH_ENGINES = [{
+      id: 'google',
+      name: 'Google',
+      url: 'https://www.google.com/search?q='
+    }, {
+      id: 'baidu',
+      name: '百度',
+      url: 'https://www.baidu.com/s?wd='
+    }, {
+      id: 'bing',
+      name: 'Bing',
+      url: 'https://www.bing.com/search?q='
+    }, {
+      id: 'ddg',
+      name: 'DuckDuckGo',
+      url: 'https://duckduckgo.com/?q='
+    }];
+    let currentSE = SEARCH_ENGINES[0];
+
+    function isUrl(t) {
+      if (/^https?:\/\//i.test(t)) return true;
+      if (/\s/.test(t)) return false;
+      // Quick normalize common typos before checking: full-width chars, Chinese punctuation
+      let n = t;
+      n = n.replace(/[。．｡]/g, '.').replace(/[、，､]/g, ',').replace(/[：∶]/g, ':').replace(/[／]/g, '/');
+      if (/\.(com|cn|org|net|io|dev|gov|edu|co|uk|jp|kr|de|fr|ru|info|me|tv|cc|app|ai|xyz|top|site|online|store|blog|news|wiki|club|space|website|world|link|live|pro|biz|name|mobi|travel|asia)([\/?#:]|$)/i.test(n)) return true;
+      if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}([:/]|$)/.test(t)) return true;
+      if (/^localhost([:/]|$)/i.test(t)) return true;
+      // Check original AND normalized for domain-like patterns (contains a dot with word chars around it)
+      if (/\.[a-zA-Z]{2,}([\/?#:]|$)/.test(n)) return true;
+      if (/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(t) && t.length > 2) return true;
+      return false
+    }
+
+    function buildUrl(raw) {
+      if (/^https?:\/\//i.test(raw)) return raw;
+      if (isUrl(raw)) return 'https://' + raw;
+      return currentSE.url + encodeURIComponent(raw)
+    }
+
+    function syncOmnibox() {
+      const r = $('#urlInput').value.trim();
+      if (!r) {
+        setMode('url');
+        return
+      }
+      if (isUrl(r)) setMode('url');
+      else setMode('search')
+    }
+
+    function setMode(m) {
+      if (m === 'search') {
+        $('#modeIcon').innerHTML = I('search', 14);
+        $('#seBtn').style.display = 'flex'
+      } else {
+        $('#modeIcon').innerHTML = I('lock', 14);
+        $('#seBtn').style.display = 'none'
+      }
+    }
+
+    // ===== Path =====
+    const HAPPY_PATH_BRANCHES = {
+      'S006': 'negativeNext',
+      'S009': 'negativeNext',
+      'S015': 'positiveNext',
+      'S016': 'negativeNext',
+      'S018': 'negativeNext',
+      'S019': 'negativeNext',
+      'S021': 'negativeNext',
+      'S024': 'negativeNext',
+      'S026': 'negativeNext',
+      'S027': 'positiveNext',
+      'S028': 'negativeNext',
+      'S029': 'positiveNext',
+      'S031': 'negativeNext',
+      'S032': 'negativeNext',
+      'S034': 'negativeNext',
+      'S037': 'positiveNext',
+      'S041': 'positiveNext',
+      'S042': 'negativeNext',
+      'S046': 'positiveNext',
+      'S049': 'negativeNext',
+      'S051': 'negativeNext',
+      'S064': 'positiveNext',
+      'S070': 'positiveNext',
+      'S072': 'positiveNext',
+      'S086': 'negativeNext',
+      'S087': 'negativeNext',
+      'S088': 'positiveNext',
+      'S105': 'positiveNext'
+    };
+
+    function computePath() {
+      const p = [],
+        v = new Set;
+      let c = 'S001';
+      while (c && !v.has(c)) {
+        v.add(c);
+        const s = stepsMap.get(c);
+        if (!s) break;
+        p.push(c);
+        let n;
+        if (HAPPY_PATH_BRANCHES[c]) n = s[HAPPY_PATH_BRANCHES[c]];
+        else if (s.positiveNext && s.negativeNext) n = s.negativeNext;
+        else n = s.positiveNext || s.negativeNext || s.next;
+        c = n
+      }
+      return p
+    }
+
+    function computeSkipped() {
+      skippedPaths = {};
+      const hs = new Set(currentPath);
+      for (let i = 0; i < currentPath.length; i++) {
+        const id = currentPath[i],
+          s = stepsMap.get(id);
+        if (!s || !s.positiveNext || !s.negativeNext) continue;
+        const tb = HAPPY_PATH_BRANCHES[id] || 'negativeNext',
+          sb = tb === 'positiveNext' ? 'negativeNext' : 'positiveNext',
+          st = s[sb];
+        if (!st) continue;
+        const excl = [],
+          vis = new Set([id]);
+        let cur = st,
+          stp = 0;
+        while (cur && !vis.has(cur) && stp < 30) {
+          vis.add(cur);
+          stp++;
+          const s2 = stepsMap.get(cur);
+          if (!s2) break;
+          if (hs.has(cur)) break;
+          excl.push({
+            id: s2.id,
+            action: s2.action,
+            actionType: s2.actionType
+          });
+          let n;
+          if (s2.positiveNext && s2.negativeNext) n = s2.negativeNext;
+          else n = s2.positiveNext || s2.negativeNext || s2.next;
+          cur = n
+        }
+        const mi = currentPath.indexOf(st),
+          byp = [];
+        if (mi > i + 1)
+          for (let j = i + 1; j < mi; j++) {
+            const ss = stepsMap.get(currentPath[j]);
+            if (ss) byp.push({
+              id: ss.id,
+              action: ss.action,
+              actionType: ss.actionType
+            })
+          }
+        if (excl.length || byp.length) skippedPaths[id] = {
+          exclusive: excl,
+          bypassed: byp,
+          takenBranch: tb,
+          skippedBranch: sb,
+          target: st
+        }
+      }
+      return skippedPaths
+    }
+
+    // ===== Category colors =====
+    const CAT_COLORS = {
+      'browser-ui': '#58a6ff',
+      'browser-url': '#58a6ff',
+      'browser-navigation': '#58a6ff',
+      'browser-process': '#58a6ff',
+      'browser-cache': '#58a6ff',
+      'browser-security': '#58a6ff',
+      'browser-network-ipc': '#58a6ff',
+      'browser-network': '#58a6ff',
+      'browser-renderer-ipc': '#58a6ff',
+      'browser-cache-restore': '#58a6ff',
+      'browser-error': '#58a6ff',
+      'network-dns': '#3fb950',
+      'network-dns-security': '#3fb950',
+      'network-dns-os': '#3fb950',
+      'network-dns-cache': '#3fb950',
+      'network-cdn-dns': '#3fb950',
+      'network-transport': '#56d364',
+      'network-protocol': '#56d364',
+      'network-protocol-security': '#56d364',
+      'network-layering': '#56d364',
+      'network-link': '#56d364',
+      'network-ip': '#56d364',
+      'network-routing': '#56d364',
+      'network-cdn': '#56d364',
+      'network-os': '#56d364',
+      'network-cache': '#7ee787',
+      'network-application': '#7ee787',
+      'network-http1': '#7ee787',
+      'network-http2': '#7ee787',
+      'network-http3': '#7ee787',
+      'network-http2-http3': '#7ee787',
+      'network-server': '#7ee787',
+      'network-security': '#7ee787',
+      'network-security-protocol': '#7ee787',
+      'network-policy': '#7ee787',
+      'frontend-parsing': '#bc8cff',
+      'frontend-dom': '#bc8cff',
+      'frontend-loading': '#bc8cff',
+      'frontend-browser': '#bc8cff',
+      'frontend-network': '#bc8cff',
+      'frontend-navigation': '#bc8cff',
+      'frontend-css': '#db6dab',
+      'frontend-style': '#db6dab',
+      'frontend-js': '#d29922',
+      'frontend-event': '#d29922',
+      'frontend-layout': '#f78166',
+      'frontend-paint': '#f78166',
+      'frontend-compositor': '#f78166',
+      'frontend-raster': '#f78166',
+      'frontend-gpu': '#f78166',
+      'frontend-viz': '#f78166',
+      'frontend-performance': '#f78166',
+      'frontend-runtime': '#f78166',
+      'hardware-network': '#f85149',
+      'hardware-display': '#f85149',
+      'security-network': '#d29922'
+    };
+
+    function catColor(at) {
+      return CAT_COLORS[at] || '#58a6ff'
+    }
+
+    function phaseLabel(s) {
+      const t = s.actionType || '';
+      if (t.startsWith('browser-')) return 'Browser处理';
+      if (t.startsWith('network-dns')) return 'DNS解析';
+      if (t.startsWith('network-')) return '网络连接';
+      if (t.startsWith('frontend-parsing') || t.startsWith('frontend-dom')) return 'HTML解析';
+      if (t.startsWith('frontend-css') || t.startsWith('frontend-style')) return 'CSS样式';
+      if (t.startsWith('frontend-js')) return 'JS执行';
+      if (t.startsWith('frontend-layout')) return '布局计算';
+      if (t.startsWith('frontend-paint')) return '绘制';
+      if (t.startsWith('frontend-compositor')) return '合成';
+      if (t.startsWith('frontend-raster')) return '光栅化';
+      if (t.startsWith('frontend-gpu') || t.startsWith('frontend-viz')) return 'GPU渲染';
+      if (t.startsWith('hardware-')) return '显示输出';
+      return '处理中'
+    }
+
+    // ===== Canvas Flow Graph =====
+    const canvas = $('#flowCanvas'),
+      ctx = canvas.getContext('2d');
+    let viewX = 0,
+      targetViewX = 0,
+      viewY = 0,
+      targetViewY = 0,
+      hoveredNode = null,
+      canvasNodes = [];
+    const NODE_R = 27,
+      NODE_GAP = 78;
+    let centerY = 50;
+    let zoom = 1.0,
+      targetZoom = 1.0;
+    const ZOOM_MIN = 0.25,
+      ZOOM_MAX = 4.0;
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = canvas.clientWidth * dpr;
+      canvas.height = canvas.clientHeight * dpr
+    }
+
+    function applyTransform() {
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0)
+    }
+
+    let happySet = new Set();   // step IDs in the happy path
+    let allNodeMap = {};        // stepId → canvas node
+
+    function layoutNodes() {
+      centerY = canvas.clientHeight / 2;
+      canvasNodes = [];
+      allNodeMap = {};
+      happySet = new Set(currentPath);
+      let x = 30;
+      for (let n = 1; n <= 143; n++) {
+        const sid = 'S' + String(n).padStart(3, '0');
+        const step = stepsMap.get(sid);
+        if (!step) continue;
+        const inPath = happySet.has(sid);
+        const node = {
+          id: sid,
+          x: x + NODE_R,
+          y: centerY,
+          r: inPath ? NODE_R : NODE_R * 0.55,
+          inPath
+        };
+        canvasNodes.push(node);
+        allNodeMap[sid] = node;
+        x += NODE_GAP
+      }
+    }
+
+    function nodeColor(node) {
+      if (currentIdx >= 0 && node.id === currentPath[currentIdx]) return '#fff';
+      if (!node.inPath) return '#444';
+      const s = stepsMap.get(node.id);
+      return s ? catColor(s.actionType) : '#555';
+    }
+
+    function nodeAlpha(node) {
+      if (!node.inPath) return 0.3;
+      if (currentIdx < 0) return 0.25;
+      const pi = currentPath.indexOf(node.id);
+      if (pi < 0) return 0.3;
+      if (pi < currentIdx) return 0.55;
+      if (pi === currentIdx) return 1;
+      return 0.25
+    }
+
+    function drawFlow() {
+      const W = canvas.clientWidth,
+        H = canvas.clientHeight;
+      applyTransform();
+      ctx.clearRect(0, 0, W / zoom, H / zoom);
+      // Subtle dot grid background
+      const gridSize = 40;
+      const startX = Math.floor(viewX / gridSize) * gridSize;
+      const startY = Math.floor(viewY / gridSize) * gridSize;
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let gx = startX; gx < viewX + W / zoom + gridSize; gx += gridSize) {
+        for (let gy = startY; gy < viewY + H / zoom + gridSize; gy += gridSize) {
+          ctx.beginPath();
+          ctx.arc(gx, gy, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (!canvasNodes.length) return;
+      // Smooth scroll + zoom
+      viewX += (targetViewX - viewX) * 0.12;
+      if (Math.abs(targetViewX - viewX) < 1) viewX = targetViewX;
+      viewY += (targetViewY - viewY) * 0.12;
+      if (Math.abs(targetViewY - viewY) < 1) viewY = targetViewY;
+      zoom += (targetZoom - zoom) * 0.15;
+      if (Math.abs(targetZoom - zoom) < 0.005) zoom = targetZoom;
+      // Edges — only between consecutive steps in the happy path
+      ctx.lineWidth = 1.2;
+      for (let pi = 0; pi < currentPath.length - 1; pi++) {
+        const a = allNodeMap[currentPath[pi]];
+        const b = allNodeMap[currentPath[pi + 1]];
+        if (!a || !b) continue;
+        const ax = a.x - viewX, ay = a.y - viewY;
+        const bx = b.x - viewX, by = b.y - viewY;
+        if (bx < -30 || ax > W / zoom + 30) continue;
+        ctx.strokeStyle = catColor(stepsMap.get(currentPath[pi])?.actionType || '');
+        ctx.globalAlpha = pi < currentIdx ? 0.4 : 0.15;
+        ctx.beginPath();
+        ctx.moveTo(ax + a.r, ay);
+        ctx.lineTo(bx - b.r, by);
+        ctx.stroke();
+      }
+      // Assign stagger index: count prior branch points within 8 steps
+      const branchStagger = {};
+      for (let fi = 0; fi < currentPath.length; fi++) {
+        const s = stepsMap.get(currentPath[fi]);
+        if (!s || !s.positiveNext || !s.negativeNext) continue;
+        let count = 0;
+        for (let j = Math.max(0, fi - 8); j < fi; j++) {
+          const sj = stepsMap.get(currentPath[j]);
+          if (sj && sj.positiveNext && sj.negativeNext) count++;
+        }
+        branchStagger[fi] = count;
+      }
+
+      const drawOneBranch = (fi, targetId, color, tag, dir) => {
+        const fromNode = allNodeMap[currentPath[fi]];
+        if (!fromNode) return;
+        const fx = fromNode.x - viewX;
+        const fy = fromNode.y - viewY;
+        // Skip if target is just the sequential next step (by step number, not by happy path)
+        const stepNum = parseInt(currentPath[fi].substring(1));
+        const seqNext = 'S' + String(stepNum + 1).padStart(3, '0');
+        if (!targetId || targetId === seqNext) return;
+        const stagger = branchStagger[fi] || 0;
+        const toNode = allNodeMap[targetId];
+        const isNear = toNode && Math.abs((toNode.x - fromNode.x) / NODE_GAP) <= 20;
+        let tx, ty, arcH, labelX, labelY;
+        if (isNear) {
+          tx = toNode.x - viewX;
+          ty = toNode.y - viewY;
+          arcH = Math.max(60, Math.abs(tx - fx) * 0.35) + stagger * 35;
+          // Label anchored directly above/below the branch node
+          labelX = fx - 15;
+          labelY = fy + dir * (NODE_R + 14);
+        } else {
+          // Stub: determine direction — left if target is behind us, else right
+          const targetNum = parseInt(targetId.substring(1));
+          const fromNum = parseInt(currentPath[fi].substring(1));
+          const goesLeft = targetNum < fromNum;
+          const stubLen = 60 + stagger * 18;
+          tx = goesLeft ? fx - stubLen : fx + stubLen;
+          ty = fy + dir * (55 + stagger * 15);
+          arcH = 50 + stagger * 15;
+          labelX = goesLeft ? tx - 30 : fx - 15;
+          labelY = fy + dir * (NODE_R + 14);
+        }
+        const mx = (fx + tx) / 2;
+        const cy = fy + dir * arcH;
+        ctx.lineWidth = 1.2; ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = color; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(mx, cy, tx, ty); ctx.stroke();
+        ctx.setLineDash([]);
+        if (!isNear) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(tx, ty, 7, 0, Math.PI * 2); ctx.fill(); }
+        // Tiny connector from node to label
+        ctx.strokeStyle = color; ctx.lineWidth = 0.6; ctx.setLineDash([2, 2]);
+        ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + dir * (NODE_R + 6)); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color; ctx.font = 'bold 22px sans-serif'; ctx.fillText(tag + targetId, labelX, labelY);
+      };
+
+      for (let fi = 0; fi < currentPath.length; fi++) {
+        const id = currentPath[fi];
+        const s = stepsMap.get(id);
+        if (!s || !s.positiveNext || !s.negativeNext) continue;
+        if (allNodeMap[id].x - viewX < -60 || allNodeMap[id].x - viewX > W / zoom + 60) continue;
+        const stagger = branchStagger[fi] || 0;
+        // Alternate arc direction for consecutive branch points to avoid overlap
+        const yDir = stagger % 2 === 0 ? -1 : 1;  // Y arc: even→up, odd→down
+        const nDir = stagger % 2 === 0 ? 1 : -1;  // N arc: even→down, odd→up
+        drawOneBranch(fi, s.positiveNext, '#3fb950', 'Y', yDir);
+        drawOneBranch(fi, s.negativeNext, '#f78166', 'N', nDir);
+      }
+      // Nodes — all 143 steps
+      for (const n of canvasNodes) {
+        const nx = n.x - viewX, ny = n.y - viewY;
+        if (nx < -20 || nx > W / zoom + 20) continue;
+        const a = nodeAlpha(n);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = nodeColor(n);
+        ctx.beginPath();
+        ctx.arc(nx, ny, n.r, 0, Math.PI * 2);
+        ctx.fill();
+        // Step number label inside node (main path nodes only, zoom dependent)
+        if (n.inPath && zoom > 0.6) {
+          ctx.fillStyle = '#000';
+          ctx.globalAlpha = Math.min(a * 1.2, 0.7);
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const num = n.id.substring(1);
+          ctx.fillText(num, nx, ny);
+          ctx.textAlign = 'start';
+          ctx.textBaseline = 'alphabetic';
+        }
+        // Current step highlight
+        if (currentIdx >= 0 && n.id === currentPath[currentIdx]) {
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.8;
+          ctx.beginPath();
+          ctx.arc(nx, ny, n.r + 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = a
+        }
+      }
+      ctx.globalAlpha = 1;
+      // Region annotations for skipped sections
+      const regions = [
+        { from: 'S048', to: 'S074', label: 'QUIC 成功，跳过 TCP/TLS 回退路径', color: '#f78166', yOff: -28 },
+        { from: 'S128', to: 'S128', label: 'BFCache 恢复（跳过）', color: '#58a6ff', yOff: -28 },
+        { from: 'S129', to: 'S129', label: '同文档导航（跳过）', color: '#58a6ff', yOff: 35 },
+        { from: 'S130', to: 'S130', label: '导航失败/错误页（跳过）', color: '#f85149', yOff: -55 },
+        { from: 'S030', to: 'S030', label: '系统 DNS 路径（非 DoH）', color: '#3fb950', yOff: -28 },
+        { from: 'S076', to: 'S077', label: 'HTTP/1.1 回退路径', color: '#7ee787', yOff: -28 },
+        { from: 'S143', to: 'S143', label: '复用连接（跳过）', color: '#7ee787', yOff: -28 },
+      ];
+      regions.forEach(r => {
+        const nFrom = allNodeMap[r.from], nTo = allNodeMap[r.to];
+        if (!nFrom || !nTo) return;
+        const offsetX = NODE_GAP / 2;
+        const rx = nFrom.x - viewX - offsetX, ry = nFrom.y - viewY;
+        const rw = nTo.x - nFrom.x + NODE_GAP;
+        const visEnd = rx + rw;
+        if (visEnd < -60 || rx > W / zoom + 60) return; // only skip if fully off-screen
+        ctx.fillStyle = r.color;
+        ctx.globalAlpha = 0.06;
+        ctx.fillRect(rx - 4, ry - 22, rw + 8, 44);
+        ctx.globalAlpha = 0.3;
+        ctx.fillStyle = r.color;
+        ctx.font = 'italic 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(r.label, rx + rw / 2, ry + r.yOff);
+        ctx.textAlign = 'start';
+      });
+      ctx.globalAlpha = 1;
+      // Phase label + zoom indicator
+      ctx.fillStyle = '#6e7681';
+      ctx.font = '28px sans-serif';
+      if (currentIdx >= 0) {
+        const s = stepsMap.get(currentPath[currentIdx]);
+        if (s) ctx.fillText(phaseLabel(s), 10, 36)
+      }
+      ctx.fillText(Math.round(zoom * 100) + '%', 10, H / zoom - 16)
+    }
+
+    function scrollToCurrent() {
+      if (currentIdx >= 0) {
+        const id = currentPath[currentIdx];
+        const n = allNodeMap[id];
+        if (n) {
+          targetViewX = n.x - canvas.clientWidth / zoom / 2;
+          targetViewY = n.y - canvas.clientHeight / zoom / 2
+        }
+      }
+    }
+
+    function centerFlow() {
+      if (!canvasNodes.length) return;
+      targetViewX = Math.max(0, canvasNodes[0].x - canvas.clientWidth / zoom / 2);
+      targetViewY = canvasNodes[0].y - canvas.clientHeight / zoom / 2
+    }
+
+    // Convert screen coords to canvas world coords
+    function screenToWorld(ex, ey) {
+      return {
+        x: ex / zoom + viewX,
+        y: ey / zoom + viewY
+      }
+    }
+
+    function canvasClick(ex, ey) {
+      const w = screenToWorld(ex, ey);
+      // Find the closest node within hit range (prefer skipped if closer)
+      let best = null, bestDist = Infinity;
+      for (const n of canvasNodes) {
+        const dx = w.x - n.x, dy = w.y - n.y;
+        const dist = dx * dx + dy * dy;
+        const hitR = n.inPath ? (NODE_R + 8) : (NODE_R * 0.55 + 12);
+        if (dist < hitR * hitR && dist < bestDist) {
+          best = n; bestDist = dist;
+        }
+      }
+      if (best) {
+        if (best.inPath) {
+          const pi = currentPath.indexOf(best.id);
+          if (pi >= 0) jumpToStep(pi);
+        } else {
+          const s = stepsMap.get(best.id);
+          if (s) updateInfo(s);
+        }
+      }
+    }
+
+    function canvasHover(ex, ey) {
+      const w = screenToWorld(ex, ey);
+      for (const n of canvasNodes) {
+        const dx = w.x - n.x, dy = w.y - n.y;
+        if (dx * dx + dy * dy < (NODE_R + 6) * (NODE_R + 6)) {
+          if (hoveredNode !== n.id) {
+            hoveredNode = n.id;
+            const s = stepsMap.get(n.id);
+            if (s) {
+              const tt = $('#tooltip');
+              let html = '<div class="tt-id">' + s.id + '</div><div class="tt-action">' + s.action + '</div>';
+              if (s.positiveNext || s.negativeNext) {
+                html += '<div style="margin-top:4px;font-size:10px;line-height:1.5">';
+                if (s.positiveNext) html += '<span style="color:#3fb950">Y → ' + s.positiveNext + '</span> ';
+                if (s.negativeNext) html += '<span style="color:#f78166">N → ' + s.negativeNext + '</span>';
+                html += '</div>';
+              }
+              tt.innerHTML = html;
+              tt.style.display = 'block';
+              tt.style.left = (ex + 16) + 'px';
+              tt.style.top = (ey - 8) + 'px'
+            }
+          }
+          return
+        }
+      }
+      if (hoveredNode) {
+        hoveredNode = null;
+        $('#tooltip').style.display = 'none'
+      }
+    }
+
+    canvas.addEventListener('click', e => {
+      const r = canvas.getBoundingClientRect();
+      canvasClick(e.clientX - r.left, e.clientY - r.top)
+    });
+    canvas.addEventListener('mousemove', e => {
+      const r = canvas.getBoundingClientRect();
+      canvasHover(e.clientX - r.left, e.clientY - r.top)
+    });
+    canvas.addEventListener('mouseleave', () => {
+      hoveredNode = -1;
+      $('#tooltip').style.display = 'none'
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        // Zoom at screen center — keep content anchored
+        const r = canvas.getBoundingClientRect();
+        const cx = r.width / 2 / zoom + viewX;
+        const cy = r.height / 2 / zoom + viewY;
+        const delta = -e.deltaY * 0.005;
+        targetZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, targetZoom + delta));
+        targetViewX = cx - r.width / 2 / targetZoom;
+        targetViewY = cy - r.height / 2 / targetZoom
+      } else if (e.shiftKey) {
+        // Shift+wheel: pan vertically
+        targetViewY += e.deltaY * (1.5 / zoom)
+      } else {
+        // Pan horizontally
+        targetViewX += e.deltaY * (1.5 / zoom)
+      }
+    });
+    let dragStartX = 0, dragStartY = 0, dragViewX = 0, dragViewY = 0;
+    canvas.addEventListener('mousedown', e => {
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragViewX = targetViewX;
+      dragViewY = targetViewY
+    });
+    canvas.addEventListener('mousemove', e => {
+      if (e.buttons & 1 && !(e.ctrlKey || e.metaKey)) {
+        targetViewX = dragViewX - (e.clientX - dragStartX) / zoom;
+        targetViewY = dragViewY - (e.clientY - dragStartY) / zoom
+      }
+    });
+    // Color legend
+    const legendItems = [
+      { label: 'Browser', color: '#58a6ff' },
+      { label: 'DNS', color: '#3fb950' },
+      { label: 'Transport', color: '#56d364' },
+      { label: 'HTTP/Cache', color: '#7ee787' },
+      { label: 'Parsing/DOM', color: '#bc8cff' },
+      { label: 'CSS/Style', color: '#db6dab' },
+      { label: 'JavaScript', color: '#d29922' },
+      { label: 'Layout/Paint', color: '#f78166' },
+      { label: 'Display', color: '#f85149' },
+    ];
+    legendItems.forEach(({ label, color }) => {
+      const item = document.createElement('span');
+      item.className = 'leg-item';
+      item.innerHTML = '<span class="leg-dot" style="background:' + color + '"></span>' + label;
+      $('#colorLegend').appendChild(item)
+    });
+
+    // Zoom slider
+    $('#zoomSlider').addEventListener('input', e => {
+      targetZoom = parseInt(e.target.value) / 100;
+      $('#zoomSlider').title = Math.round(targetZoom * 100) + '%'
+    });
+    $('#zoomResetBtn').addEventListener('click', () => {
+      targetZoom = 1;
+      $('#zoomSlider').value = 100;
+      centerFlow()
+    });
+    // Sync slider when zoom changes programmatically (e.g. Ctrl+wheel)
+    setInterval(() => {
+      const v = Math.round(zoom * 100);
+      if (Math.abs(parseInt($('#zoomSlider').value) - v) > 2) $('#zoomSlider').value = v
+    }, 200);
+
+    // ===== Minimap =====
+    const minimap = $('#minimap'), mctx = minimap.getContext('2d');
+    minimap.width = 200; minimap.height = 100;
+
+    function drawMinimap() {
+      if (!canvasNodes.length) return;
+      const mw = minimap.width, mh = minimap.height;
+      const pad = 4;
+      const totalW = canvasNodes[canvasNodes.length - 1].x + NODE_R + 30;
+      const scaleX = (mw - pad * 2) / totalW;
+      const totalH = Math.max(canvas.clientHeight, 400); // world-height reference
+      const scaleY = (mh - pad * 2) / totalH;
+      mctx.clearRect(0, 0, mw, mh);
+      mctx.fillStyle = 'rgba(22,27,34,0.9)';
+      mctx.fillRect(0, 0, mw, mh);
+      // All nodes as tiny dots — fixed at minimap vertical center
+      const nodeY = mh / 2;
+      for (const n of canvasNodes) {
+        mctx.globalAlpha = nodeAlpha(n);
+        mctx.fillStyle = nodeColor(n);
+        mctx.beginPath();
+        mctx.arc(pad + n.x * scaleX, nodeY, n.inPath ? 1 : 0.5, 0, Math.PI * 2);
+        mctx.fill();
+      }
+      // Viewport indicator — width and height reflect zoom level
+      mctx.globalAlpha = 0.55;
+      mctx.fillStyle = 'rgba(255,255,255,0.15)';
+      mctx.strokeStyle = '#fff';
+      mctx.lineWidth = 1;
+      const vx = pad + viewX * scaleX;
+      const vy = pad + viewY * scaleY;
+      const vw = Math.min(canvas.clientWidth / zoom * scaleX, mw - pad - vx);
+      const vh = Math.min(canvas.clientHeight / zoom * scaleY, mh - pad - vy);
+      mctx.fillRect(vx, vy, vw, vh);
+      mctx.strokeRect(vx, vy, vw, vh);
+      mctx.globalAlpha = 1;
+    }
+
+    minimap.addEventListener('click', e => {
+      if (!canvasNodes.length) return;
+      const rect = minimap.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const pad = 4;
+      const totalW = canvasNodes[canvasNodes.length - 1].x + NODE_R + 30;
+      const totalH = Math.max(canvas.clientHeight, 400);
+      const scaleX = (minimap.width - pad * 2) / totalW;
+      const scaleY = (minimap.height - pad * 2) / totalH;
+      targetViewX = (mx - pad) / scaleX - canvas.clientWidth / zoom / 2;
+      targetViewY = (my - pad) / scaleY - canvas.clientHeight / zoom / 2;
+    });
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      minimap.width = 200; minimap.height = 100;
+      centerFlow()
+    });
+
+    // ===== Info bar =====
+    function updateInfo(step) {
+      if (!step) {
+        $('#stepId').textContent = '—';
+        $('#stepType').textContent = '—';
+        $('#stepType').style.background = 'transparent';
+        $('#stepAction').textContent = '输入 URL 开始';
+        $('#stepDevices').textContent = '—';
+        $('#stepSoftware').textContent = '—';
+        $('#stepSource').style.display = 'none';
+        return
+      }
+      $('#stepId').textContent = step.id;
+      $('#stepType').textContent = step.actionType || '';
+      $('#stepType').style.background = catColor(step.actionType);
+      $('#stepType').style.color = '#000';
+      $('#stepAction').textContent = step.action;
+      $('#stepDevices').textContent = (step.device || []).join(', ') || '—';
+      $('#stepSoftware').textContent = (step.software || []).join(', ') || '—';
+      const cl = parseCrCode(step.chromiumCode);
+      if (cl) {
+        $('#stepSource').style.display = '';
+        $('#stepSourceLink').href = cl[0].url;
+        $('#stepSourceLink').textContent = cl[0].text
+      } else {
+        $('#stepSource').style.display = 'none'
+      }
+    }
+
+    function parseCrCode(c) {
+      if (!c) return null;
+      const l = [];
+      const r = /\[([^\]]+)\]\(([^)]+)\)/g;
+      let m;
+      while ((m = r.exec(c)) !== null) l.push({
+        text: m[1].trim(),
+        url: m[2].trim()
+      });
+      return l.length > 0 ? l : null
+    }
+
+    // ===== Controls =====
+    function jumpToStep(i) {
+      if (i < 0 || i >= currentPath.length) return;
+      currentIdx = i;
+      const s = stepsMap.get(currentPath[i]);
+      if (s) {
+        updateInfo(s);
+        showNetPanel(s.id)
+      }
+      scrollToCurrent();
+      updateProgress()
+    }
+
+    function advanceStep() {
+      if (currentIdx + 1 < currentPath.length) {
+        currentIdx++;
+        const s = stepsMap.get(currentPath[currentIdx]);
+        if (s) {
+          updateInfo(s);
+          showNetPanel(s.id)
+        }
+        scrollToCurrent();
+        updateProgress();
+        return true
+      }
+      return false
+    }
+
+    function retreatStep() {
+      if (currentIdx > 0) {
+        currentIdx--;
+        const s = stepsMap.get(currentPath[currentIdx]);
+        if (s) {
+          updateInfo(s);
+          showNetPanel(s.id)
+        }
+        scrollToCurrent();
+        updateProgress()
+      }
+    }
+
+    function updateProgress() {
+      const t = currentPath.length,
+        pct = t > 0 ? ((currentIdx + 1) / t) * 100 : 0;
+      $('#progressFill').style.width = pct + '%';
+      $('#statDisplay').textContent = (currentIdx + 1) + '/' + t
+    }
+
+    function play() {
+      if (currentIdx >= currentPath.length - 1) reset();
+      isPlaying = true;
+      $('#iconPlay').innerHTML = I('pause', 14);
+      $('#labelPlay').textContent = '暂停';
+      $('#btnPlay').classList.add('active');
+      $('#goBtn').disabled = true;
+      $('#urlInput').disabled = true;
+      if (!elapsedTimer) {
+        elapsedTimer = setInterval(() => {
+          elapsedReal += 0.1
+        }, 100)
+      }
+      if (currentIdx < 0) advanceStep();
+      scheduleNext()
+    }
+
+    function pause() {
+      isPlaying = false;
+      $('#iconPlay').innerHTML = I('play', 14);
+      $('#labelPlay').textContent = '播放';
+      $('#btnPlay').classList.remove('active');
+      if (animTimer) {
+        clearTimeout(animTimer);
+        animTimer = null
+      }
+      if (elapsedTimer) {
+        clearInterval(elapsedTimer);
+        elapsedTimer = null
+      }
+    }
+
+    function getStepDur() {
+      return BASE_STEP_MS / speedMult
+    }
+
+    function scheduleNext() {
+      if (!isPlaying) return;
+      animTimer = setTimeout(() => {
+        if (advanceStep()) scheduleNext();
+        else {
+          pause();
+          onComplete()
+        }
+      }, getStepDur())
+    }
+
+    function reset() {
+      pause();
+      currentIdx = -1;
+      elapsedReal = 0;
+      viewX = 0;
+      targetViewX = 0;
+      viewY = 0;
+      targetViewY = 0;
+      zoom = 1;
+      targetZoom = 1;
+      $('#zoomSlider').value = 100;
+      $('#statDisplay').textContent = '0/' + currentPath.length;
+      $('#goBtn').disabled = false;
+      $('#urlInput').disabled = false;
+      $('#modeIcon').innerHTML = I('lock', 14);
+      $('#seBtn').style.display = 'none';
+      $('#pageFrame').classList.remove('show');
+      $('#overlayBar').classList.remove('show');
+      $('#netPanel').classList.remove('show');
+      $('#pageFrame').src = 'mock-page.html';
+      realData = null;
+      stepResults = {};
+      updateInfo(null);
+      updateProgress();
+      if (currentPath.length > 0) scrollToCurrent()
+    }
+
+    function closeOverlay() {
+      $('#pageFrame').classList.remove('show');
+      $('#overlayBar').classList.remove('show');
+      $('#pageFrame').src = 'mock-page.html'
+    }
+
+    function onComplete() {
+      $('#iconPlay').innerHTML = I('reset', 14);
+      $('#labelPlay').textContent = '重播';
+      $('#btnPlay').classList.remove('active');
+      $('#btnPlay').classList.add('warn');
+      $('#goBtn').disabled = false;
+      $('#urlInput').disabled = false;
+      const url = $('#urlInput').value;
+      // Tell mock-page to show the "open in new tab" button
+      if (url && url.startsWith('http') && !url.includes('demo.example')) {
+        $('#pageFrame').contentWindow.postMessage({ type: 'navigate', url }, '*');
+      }
+      $('#pageFrame').classList.add('show');
+      $('#overlayBar').classList.add('show');
+      $('#netPanel').classList.remove('show');
+      if (elapsedTimer) {
+        clearInterval(elapsedTimer);
+        elapsedTimer = null
+      }
+    }
+
+    // ===== Navigation =====
+    function startNavigation() {
+      const raw = $('#urlInput').value.trim();
+      if (!raw) return;
+      const norm = normalizeURL(raw);
+      const cleaned = norm.normalized;
+      const url = buildUrl(cleaned);
+      $('#urlInput').value = url;
+      reset();
+      // Pre-compute URL processing results
+      const parsed = parseURLDisplay(url);
+      const isSearch = !isUrl(cleaned);
+      stepResults = {
+        S001: raw,
+        S002: isSearch ? '搜索关键词 → ' + url : 'URL → ' + url,
+        S003: norm,
+        S004: parsed,
+        S005: url,
+      };
+      $('#btnPlay').classList.remove('warn');
+      $('#goBtn').disabled = true;
+      $('#urlInput').disabled = true;
+      fetchRealData(url);
+      setTimeout(() => play(), 600)
+    }
+
+    // ===== Speed =====
+    document.querySelectorAll('.speed-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        speedMult = parseFloat(b.dataset.speed);
+        document.querySelectorAll('.speed-btn').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        if (isPlaying) {
+          if (animTimer) {
+            clearTimeout(animTimer);
+            animTimer = null
+          }
+          scheduleNext()
+        }
+      })
+    });
+
+    // ===== Search engine =====
+    function buildSEDropdown() {
+      $('#seDropdown').innerHTML = '';
+      SEARCH_ENGINES.forEach(e => {
+        const o = document.createElement('div');
+        o.className = 'se-option' + (e.id === currentSE.id ? ' active' : '');
+        o.innerHTML = '<span>' + I('globe', 12) + '</span><span>' + e.name + '</span>' + (e.id === currentSE.id ? '<span>' + I('check', 12) + '</span>' : '');
+        o.addEventListener('click', ev => {
+          ev.stopPropagation();
+          currentSE = e;
+          $('#seIcon').innerHTML = I('globe', 12);
+          $('#seLabel').textContent = e.name;
+          $('#seDropdown').classList.remove('open');
+          buildSEDropdown()
+        });
+        $('#seDropdown').appendChild(o)
+      })
+    }
+    $('#seBtn').addEventListener('click', e => {
+      e.stopPropagation();
+      $('#seDropdown').classList.toggle('open');
+      if ($('#seDropdown').classList.contains('open')) buildSEDropdown()
+    });
+    document.addEventListener('click', () => $('#seDropdown').classList.remove('open'));
+
+    // ===== Event bindings =====
+    $('#goBtn').addEventListener('click', startNavigation);
+    $('#goBtn').innerHTML = I('arrowRight', 14);
+    $('#urlInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) startNavigation()
+    });
+    $('#urlInput').addEventListener('input', syncOmnibox);
+    $('#btnPlay').addEventListener('click', () => {
+      if ($('#btnPlay').classList.contains('warn')) {
+        $('#btnPlay').classList.remove('warn');
+        reset();
+        setTimeout(() => play(), 300)
+      } else if (isPlaying) pause();
+      else play()
+    });
+    $('#btnReset').addEventListener('click', () => reset());
+    document.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT') return;
+      switch (e.key) {
+        case ' ':
+          e.preventDefault();
+          $('#btnPlay').click();
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          if (isPlaying) pause();
+          advanceStep();
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          if (isPlaying) pause();
+          retreatStep();
+          break;
+        case 'r':
+          if (!e.metaKey && !e.ctrlKey) reset();
+          break
+      }
+    });
+
+    // ===== Init =====
+    (async function() {
+      try {
+        const r = await fetch('chromium-url-to-render-flow.json');
+        if (!r.ok) throw Error('HTTP ' + r.status);
+        allSteps = await r.json();
+        stepsMap = new Map(allSteps.map(s => [s.id, s]))
+      } catch (e) {
+        console.error(e);
+        return
+      }
+      $('#statDisplay').textContent = '0/' + allSteps.length;
+      currentPath = computePath();
+      computeSkipped();
+      resizeCanvas();
+      layoutNodes();
+      centerFlow();
+      updateProgress();
+      buildSEDropdown();
+      $('#seIcon').innerHTML = I('globe', 12);
+      $('#seLabel').textContent = currentSE.name;
+      syncOmnibox();
+      $('#modeIcon').innerHTML = I('lock', 14);
+      $('#iconPlay').innerHTML = I('play', 14);
+      $('#iconReset').innerHTML = I('reset', 14);
+
+      function anim() {
+        drawFlow();
+        drawMinimap();
+        requestAnimationFrame(anim)
+      }
+      anim();
+    })();
+  </script>
+</body>
+
+</html>
